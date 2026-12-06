@@ -1,0 +1,355 @@
+/* ==========================================================================
+   ACJ — Estilos Globales y Utilitarios Corporativos
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--acj-surface-subtle);
+  color: var(--acj-graphite);
+  font-family: var(--acj-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+/* Scrollbar sutil */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c8d2df;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #aebccb;
+}
+
+/* Tarjetas base */
+.acj-card {
+  background: var(--acj-white);
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-md);
+  box-shadow: var(--acj-shadow-xs);
+}
+
+.acj-card-padded {
+  padding: 20px;
+}
+
+/* Botones corporativos */
+.acj-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: var(--acj-radius-sm);
+  border: 1px solid transparent;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.25;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease;
+  white-space: nowrap;
+}
+
+.acj-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.acj-btn-primary {
+  background: var(--acj-primary);
+  color: var(--acj-white);
+}
+
+.acj-btn-primary:hover:not(:disabled) {
+  background: var(--acj-primary-hover);
+}
+
+.acj-btn-secondary {
+  background: var(--acj-white);
+  color: var(--acj-graphite);
+  border-color: var(--acj-border-strong);
+}
+
+.acj-btn-secondary:hover:not(:disabled) {
+  background: var(--acj-light-gray);
+}
+
+.acj-btn-ghost {
+  background: transparent;
+  color: var(--acj-graphite-muted);
+}
+
+.acj-btn-ghost:hover:not(:disabled) {
+  background: var(--acj-light-gray);
+  color: var(--acj-graphite);
+}
+
+.acj-btn-danger {
+  background: var(--acj-danger);
+  color: var(--acj-white);
+}
+
+.acj-btn-danger:hover:not(:disabled) {
+  background: #843131;
+}
+
+.acj-btn-sm {
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+
+/* Inputs y formularios */
+.acj-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acj-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--acj-graphite);
+}
+
+.acj-input,
+.acj-select,
+.acj-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  background: var(--acj-white);
+  color: var(--acj-graphite);
+  border: 1px solid var(--acj-border-strong);
+  border-radius: var(--acj-radius-sm);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.acj-input:focus,
+.acj-select:focus,
+.acj-textarea:focus {
+  border-color: var(--acj-primary);
+  box-shadow: 0 0 0 3px rgba(41, 78, 121, 0.12);
+}
+
+.acj-textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+
+.acj-error-text {
+  font-size: 12px;
+  color: var(--acj-danger);
+}
+
+.acj-help-text {
+  font-size: 12px;
+  color: var(--acj-graphite-muted);
+}
+
+/* Badges */
+.acj-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--acj-radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.acj-badge-neutral {
+  background: var(--acj-light-gray);
+  color: var(--acj-graphite);
+}
+
+.acj-badge-primary {
+  background: var(--acj-primary-soft);
+  color: var(--acj-primary);
+}
+
+.acj-badge-sage {
+  background: var(--acj-sage-soft);
+  color: var(--acj-sage);
+}
+
+.acj-badge-sand {
+  background: var(--acj-sand-soft);
+  color: #8f6229;
+}
+
+.acj-badge-success {
+  background: var(--acj-success-bg);
+  color: var(--acj-success);
+}
+
+.acj-badge-warning {
+  background: var(--acj-warning-bg);
+  color: var(--acj-warning);
+}
+
+.acj-badge-danger {
+  background: var(--acj-danger-bg);
+  color: var(--acj-danger);
+}
+
+/* Grids de página */
+.acj-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.acj-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.acj-page-title {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--acj-graphite);
+  letter-spacing: -0.015em;
+}
+
+.acj-page-subtitle {
+  font-size: 13px;
+  color: var(--acj-graphite-muted);
+  margin-top: 2px;
+}
+
+.acj-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.acj-form-full {
+  grid-column: 1 / -1;
+}
+
+/* Alertas */
+.acj-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--acj-radius-sm);
+  font-size: 13px;
+  border: 1px solid transparent;
+}
+
+.acj-alert-error {
+  background: var(--acj-danger-bg);
+  color: var(--acj-danger);
+  border-color: #ebc9c9;
+}
+
+.acj-alert-success {
+  background: var(--acj-success-bg);
+  color: var(--acj-success);
+  border-color: #c5ded1;
+}
+
+.acj-alert-info {
+  background: var(--acj-info-bg);
+  color: var(--acj-primary);
+  border-color: #cad8e8;
+}
+
+/* Tabs */
+.acj-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--acj-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.acj-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.acj-tab {
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--acj-graphite-muted);
+  font-weight: 500;
+  font-size: 13.5px;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.acj-tab:hover {
+  color: var(--acj-graphite);
+}
+
+.acj-tab-active {
+  color: var(--acj-primary);
+  border-bottom-color: var(--acj-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .acj-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .acj-card-padded {
+    padding: 16px;
+  }
+
+  .acj-page-title {
+    font-size: 19px;
+  }
+}

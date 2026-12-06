@@ -1,0 +1,207 @@
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.kpiCard {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.kpiCard:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--acj-shadow-sm);
+}
+
+.kpiIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kpiValue {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--acj-graphite);
+  line-height: 1.1;
+}
+
+.kpiLabel {
+  font-size: 12px;
+  color: var(--acj-graphite-muted);
+  margin-top: 3px;
+}
+
+.mainGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.sectionTitle {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--acj-graphite);
+}
+
+.sectionLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--acj-primary);
+}
+
+.emptyNote {
+  font-size: 13px;
+  color: var(--acj-graphite-muted);
+  padding: 16px 0;
+}
+
+.listStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.listItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--acj-surface-subtle);
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-sm);
+}
+
+.itemMain {
+  min-width: 0;
+  flex: 1;
+}
+
+.itemTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--acj-graphite);
+}
+
+.itemDesc {
+  font-size: 12.5px;
+  color: var(--acj-graphite-muted);
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.itemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--acj-graphite-muted);
+  margin-top: 3px;
+}
+
+.taskCounters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.projectRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--acj-surface-subtle);
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-sm);
+}
+
+.projectRow:hover {
+  border-color: var(--acj-border-strong);
+}
+
+.projectTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progressTrack {
+  flex: 1;
+  height: 7px;
+  background: var(--acj-light-gray);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--acj-primary);
+  border-radius: 999px;
+}
+
+.progressText {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--acj-graphite);
+  min-width: 34px;
+  text-align: right;
+}
+
+.activityItem {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--acj-border);
+}
+
+.activityItem:last-child {
+  border-bottom: none;
+}
+
+@media (max-width: 1280px) {
+  .kpiGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .mainGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

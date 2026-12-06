@@ -1,0 +1,221 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.viewTabs {
+  display: inline-flex;
+  background: var(--acj-light-gray);
+  padding: 3px;
+  border-radius: var(--acj-radius-sm);
+  gap: 2px;
+}
+
+.viewTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--acj-graphite-muted);
+}
+
+.viewTabActive {
+  background: var(--acj-white);
+  color: var(--acj-primary);
+  font-weight: 600;
+  box-shadow: var(--acj-shadow-xs);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.projectGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.projectCard {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.projectCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.projectTitle {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--acj-primary);
+}
+
+.projectTitle:hover {
+  text-decoration: underline;
+}
+
+.projectClient {
+  font-size: 12.5px;
+  color: var(--acj-graphite-muted);
+  margin-top: 2px;
+}
+
+.projectDesc {
+  font-size: 13px;
+  color: var(--acj-graphite);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progressTrack {
+  flex: 1;
+  height: 7px;
+  background: var(--acj-light-gray);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--acj-primary);
+  border-radius: 999px;
+}
+
+.progressPct {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--acj-graphite);
+}
+
+.projectMeta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--acj-graphite-muted);
+}
+
+.projectFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--acj-border);
+}
+
+/* Kanban */
+.kanbanBoard {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(230px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.kanbanCol {
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  background: var(--acj-surface-subtle);
+}
+
+.kanbanHeader {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--acj-border);
+  background: var(--acj-white);
+  border-radius: var(--acj-radius-md) var(--acj-radius-md) 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.kanbanList {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.kanbanEmpty {
+  font-size: 12px;
+  color: var(--acj-graphite-muted);
+  text-align: center;
+  padding: 18px 8px;
+}
+
+.kanbanCard {
+  background: var(--acj-white);
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-sm);
+  padding: 10px;
+  box-shadow: var(--acj-shadow-xs);
+}
+
+.kanbanCardBtn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0;
+}
+
+.kanbanCardTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--acj-graphite);
+}
+
+.kanbanCardMeta {
+  font-size: 11.5px;
+  color: var(--acj-graphite-muted);
+  margin-top: 3px;
+}
+
+@media (max-width: 720px) {
+  .viewTabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .filters {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .kanbanBoard {
+    grid-template-columns: 1fr;
+  }
+
+  .kanbanCol {
+    min-height: auto;
+  }
+}

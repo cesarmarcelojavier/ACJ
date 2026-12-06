@@ -1,0 +1,52 @@
+/* ==========================================================================
+   ACJ — Tokens de Diseño Corporativo
+   Paleta institucional: Azul acero, Gris claro, Blanco, Gris grafito,
+   Verde salvia y Arena.
+   ========================================================================== */
+
+:root {
+  /* Colores institucionales ACJ */
+  --acj-primary: #294e79;
+  --acj-primary-hover: #214064;
+  --acj-primary-soft: #eaf0f7;
+  --acj-light-gray: #e9eef4;
+  --acj-surface-subtle: #f6f8fb;
+  --acj-white: #ffffff;
+  --acj-graphite: #354052;
+  --acj-graphite-muted: #5c687a;
+  --acj-sage: #657b72;
+  --acj-sage-soft: #ecf1ef;
+  --acj-sand: #d5a66d;
+  --acj-sand-soft: #faf3ea;
+
+  /* Estados semánticos discretos */
+  --acj-success: #3e6b58;
+  --acj-success-bg: #eaf3ee;
+  --acj-warning: #a67432;
+  --acj-warning-bg: #fbf3e6;
+  --acj-danger: #9e3f3f;
+  --acj-danger-bg: #fbeeee;
+  --acj-info: #294e79;
+  --acj-info-bg: #eaf0f7;
+
+  /* Bordes y sombras suaves */
+  --acj-border: #dce3ec;
+  --acj-border-strong: #c5d0de;
+  --acj-shadow-xs: 0 1px 2px rgba(25, 42, 66, 0.04);
+  --acj-shadow-sm: 0 2px 6px rgba(25, 42, 66, 0.06);
+  --acj-shadow-md: 0 8px 24px rgba(25, 42, 66, 0.08);
+
+  /* Radios */
+  --acj-radius-sm: 6px;
+  --acj-radius-md: 10px;
+  --acj-radius-lg: 14px;
+  --acj-radius-pill: 999px;
+
+  /* Tipografía */
+  --acj-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Layout */
+  --acj-sidebar-width: 248px;
+  --acj-topbar-height: 60px;
+  --acj-mobile-nav-height: 64px;
+}
