@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['acj-icon.svg', 'acj-maskable.svg'],
+      includeAssets: ['acj-logo.jpg', 'acj-icon-192.png', 'acj-icon-512.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'ACJ — Gestión Técnica y Administrativa',
         short_name: 'ACJ',
@@ -21,16 +21,16 @@ export default defineConfig({
         lang: 'es-AR',
         icons: [
           {
-            src: '/acj-icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
+            src: '/acj-icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/acj-maskable.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'maskable',
+            src: '/acj-icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
           },
         ],
       },

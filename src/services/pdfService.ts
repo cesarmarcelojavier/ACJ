@@ -30,6 +30,26 @@ function mapPdfFont(fontFamily: string): 'helvetica' | 'times' {
   return 'helvetica';
 }
 
+async function fetchPublicLogoAsDataUrl(): Promise<{
+  dataUrl: string;
+  format: 'JPEG';
+} | null> {
+  try {
+    const res = await fetch('/acj-logo.jpg');
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error('Error leyendo logotipo'));
+      reader.readAsDataURL(blob);
+    });
+    return { dataUrl, format: 'JPEG' };
+  } catch {
+    return null;
+  }
+}
+
 interface PdfExportOptions {
   document: DocumentRecord;
   items: DocumentItem[];
@@ -82,10 +102,10 @@ export async function exportDocumentToPdf(options: PdfExportOptions): Promise<vo
   const margin = 15;
   const contentWidth = pageWidth - margin * 2;
 
-  // Load logo if configured
+  // Load custom logo from Storage or default ACJ logo from /acj-logo.jpg
   const logoImage = appearance.logo_storage_path
     ? await fetchStorageImageAsDataUrl('company-assets', appearance.logo_storage_path)
-    : null;
+    : await fetchPublicLogoAsDataUrl();
 
   const drawHeaderAndFooter = (pageNum: number, totalPages: number) => {
     // Top bar accent

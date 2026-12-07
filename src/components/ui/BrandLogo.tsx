@@ -12,56 +12,59 @@ interface BrandLogoProps {
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   logoUrl,
   companyName = 'ACJ',
-  primaryColor = '#294E79',
-  accentColor = '#D5A66D',
   size = 'md',
   showWordmark = true,
 }) => {
-  const iconDim = size === 'sm' ? 28 : size === 'lg' ? 44 : 34;
-  const fontSize = size === 'sm' ? 16 : size === 'lg' ? 24 : 19;
+  const iconDim = size === 'sm' ? 30 : size === 'lg' ? 116 : 38;
+  const fontSize = size === 'sm' ? 16 : size === 'lg' ? 22 : 18.5;
+  const resolvedSrc = logoUrl || '/acj-logo.jpg';
 
-  return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: size === 'lg' ? 12 : 10 }}>
-      {logoUrl ? (
+  if (size === 'lg') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
         <img
-          src={logoUrl}
+          src={resolvedSrc}
           alt={companyName}
           style={{
             width: iconDim,
             height: iconDim,
             objectFit: 'contain',
-            borderRadius: 8,
+            borderRadius: 12,
             background: '#FFFFFF',
-            border: '1px solid var(--acj-border)',
-            padding: 2,
           }}
         />
-      ) : (
-        <svg
-          width={iconDim}
-          height={iconDim}
-          viewBox="0 0 64 64"
-          fill="none"
-          aria-hidden="true"
-          style={{ flexShrink: 0 }}
-        >
-          <rect width="64" height="64" rx="14" fill={primaryColor} />
-          <path
-            d="M18 44L32 16L46 44"
-            stroke="#FFFFFF"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M23 36H41"
-            stroke={accentColor}
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
-          <rect x="29.5" y="42" width="5" height="5" rx="1" fill="#E9EEF4" />
-        </svg>
-      )}
+        {logoUrl && showWordmark && (
+          <span
+            style={{
+              fontSize,
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              color: 'var(--acj-graphite)',
+            }}
+          >
+            {companyName}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+      <img
+        src={resolvedSrc}
+        alt={companyName}
+        style={{
+          width: iconDim,
+          height: iconDim,
+          objectFit: 'contain',
+          borderRadius: 8,
+          background: '#FFFFFF',
+          border: '1px solid var(--acj-border)',
+          padding: 2,
+          flexShrink: 0,
+        }}
+      />
       {showWordmark && (
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
           <span
@@ -74,11 +77,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           >
             {companyName}
           </span>
-          {size === 'lg' && (
-            <span style={{ fontSize: 11.5, color: 'var(--acj-graphite-muted)', marginTop: 2 }}>
-              Gestión Técnica y Administrativa
-            </span>
-          )}
         </div>
       )}
     </div>

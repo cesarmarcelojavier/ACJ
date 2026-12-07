@@ -563,7 +563,7 @@ export const SettingsPage: React.FC = () => {
                     className="acj-btn acj-btn-ghost acj-btn-sm"
                     onClick={() => setCompanyForm({ ...companyForm, logo_storage_path: null })}
                   >
-                    Usar símbolo ACJ predeterminado
+                    Restaurar logotipo ACJ predeterminado
                   </button>
                 )}
               </div>
