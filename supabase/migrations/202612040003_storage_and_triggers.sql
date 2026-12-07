@@ -13,6 +13,19 @@ VALUES
   ('document-files', 'document-files', FALSE, 20971520, ARRAY['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
 ON CONFLICT (id) DO NOTHING;
 
+-- Safe UUID parser for storage path prefixes (avoids planner cast errors across buckets)
+CREATE OR REPLACE FUNCTION public.safe_uuid(p_text TEXT)
+RETURNS UUID
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+BEGIN
+  RETURN NULLIF(p_text, '')::uuid;
+EXCEPTION WHEN invalid_text_representation THEN
+  RETURN NULL;
+END;
+$$;
+
 -- Storage RLS Policies (object path convention: <entity_uuid>/<filename>)
 CREATE POLICY "company_assets_select_active"
   ON storage.objects FOR SELECT
@@ -42,7 +55,7 @@ CREATE POLICY "project_files_storage_select"
     AND public.is_active_user()
     AND (
       public.is_admin_or_coordinator()
-      OR public.is_assigned_to_project(NULLIF(split_part(name, '/', 1), '')::uuid)
+      OR public.is_assigned_to_project(public.safe_uuid(split_part(name, '/', 1)))
     )
   );
 
@@ -54,7 +67,7 @@ CREATE POLICY "project_files_storage_insert"
     AND public.is_active_user()
     AND (
       public.is_admin_or_coordinator()
-      OR public.is_assigned_to_project(NULLIF(split_part(name, '/', 1), '')::uuid)
+      OR public.is_assigned_to_project(public.safe_uuid(split_part(name, '/', 1)))
     )
   );
 
@@ -72,7 +85,7 @@ CREATE POLICY "task_files_storage_select"
   USING (
     bucket_id = 'task-files'
     AND public.is_active_user()
-    AND public.can_access_task(NULLIF(split_part(name, '/', 1), '')::uuid)
+    AND public.can_access_task(public.safe_uuid(split_part(name, '/', 1)))
   );
 
 CREATE POLICY "task_files_storage_insert"
@@ -81,7 +94,7 @@ CREATE POLICY "task_files_storage_insert"
   WITH CHECK (
     bucket_id = 'task-files'
     AND public.is_active_user()
-    AND public.can_access_task(NULLIF(split_part(name, '/', 1), '')::uuid)
+    AND public.can_access_task(public.safe_uuid(split_part(name, '/', 1)))
   );
 
 CREATE POLICY "task_files_storage_delete"
@@ -98,7 +111,7 @@ CREATE POLICY "document_files_storage_select"
   USING (
     bucket_id = 'document-files'
     AND public.is_active_user()
-    AND public.can_access_document(NULLIF(split_part(name, '/', 1), '')::uuid)
+    AND public.can_access_document(public.safe_uuid(split_part(name, '/', 1)))
   );
 
 CREATE POLICY "document_files_storage_insert"
@@ -107,7 +120,7 @@ CREATE POLICY "document_files_storage_insert"
   WITH CHECK (
     bucket_id = 'document-files'
     AND public.is_active_user()
-    AND public.can_access_document(NULLIF(split_part(name, '/', 1), '')::uuid)
+    AND public.can_access_document(public.safe_uuid(split_part(name, '/', 1)))
   );
 
 CREATE POLICY "document_files_storage_delete"

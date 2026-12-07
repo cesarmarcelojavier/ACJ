@@ -70,8 +70,20 @@ export async function adminCreateOrInviteUser(payload: {
   });
 
   if (error) {
+    let detailedMsg = error.message;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const body = (await ctx.json()) as { error?: string };
+        if (body?.error) detailedMsg = body.error;
+      } catch {
+        // ignore parse failure
+      }
+    }
     throw new Error(
-      `No se pudo invocar la función de administración de usuarios (${error.message}). Verificá que la Edge Function "admin-users" esté desplegada en Supabase.`
+      detailedMsg === error.message
+        ? `No se pudo invocar la función de administración de usuarios (${detailedMsg}). Verificá que la Edge Function "admin-users" esté desplegada en Supabase.`
+        : detailedMsg
     );
   }
   if (data && typeof data === 'object' && 'error' in data && data.error) {
