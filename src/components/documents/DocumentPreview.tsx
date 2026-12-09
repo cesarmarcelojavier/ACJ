@@ -13,9 +13,11 @@ import type {
 } from '@/types/database';
 import { DOCUMENT_STATUS_LABELS, DOCUMENT_TYPE_LABELS } from '@/config/constants';
 import { computeQuoteTotals } from '@/services/documentsService';
+import { parseStructuredText } from '@/services/pdf/pdfLayout';
 import { formatCurrencyARS, formatDateAR } from '@/utils/date';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { SignedImage } from '@/components/ui/SignedImage';
+import styles from './DocumentPreview.module.css';
 
 interface PreviewProps {
   docNumber: string;
@@ -44,6 +46,35 @@ interface PreviewProps {
   logoUrl?: string | null;
   versionNumber?: number;
   snapshotVersion?: DocumentVersion | null;
+}
+
+function renderStructuredProse(raw: string, primaryColor: string) {
+  const blocks = parseStructuredText(raw);
+  return (
+    <div className={styles.prose}>
+      {blocks.map((block, idx) => {
+        if (block.kind === 'bullet') {
+          return (
+            <div key={idx} className={styles.bulletRow}>
+              <span className={styles.bulletDot} />
+              <span>{block.text}</span>
+            </div>
+          );
+        }
+        if (block.kind === 'numbered') {
+          return (
+            <div key={idx} className={styles.bulletRow}>
+              <span className={styles.numberedMarker} style={{ color: primaryColor }}>
+                {block.marker}
+              </span>
+              <span>{block.text}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{block.text}</p>;
+      })}
+    </div>
+  );
 }
 
 export const DocumentPreview: React.FC<PreviewProps> = ({
@@ -79,152 +110,147 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
       };
   const company = snapshotVersion ? snapshotVersion.company_snapshot : companySettings;
 
+  const primaryColor =
+    !appearance.primary_color || appearance.primary_color.toUpperCase() === '#294E79'
+      ? '#263D59'
+      : appearance.primary_color;
+
   const totals = computeQuoteTotals(items, discountType, discountValue);
 
   const renderSection = (label: string, text?: string | null) => {
     if (!text || !text.trim()) return null;
     return (
-      <div style={{ marginBottom: 14 }}>
-        <div
-          style={{
-            fontSize: 12,
-            fontWeight: 700,
-            color: appearance.primary_color,
-            textTransform: 'uppercase',
-            letterSpacing: '0.03em',
-            marginBottom: 4,
-          }}
-        >
+      <section className={styles.section}>
+        <div className={styles.sectionTitle} style={{ color: primaryColor }}>
           {label}
         </div>
-        <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap', color: '#354052', lineHeight: 1.55 }}>
-          {text}
-        </div>
-      </div>
+        {renderStructuredProse(text, primaryColor)}
+      </section>
     );
   };
 
+  const renderCallout = (
+    label: string,
+    text: string | null | undefined,
+    tone: 'blue' | 'success' | 'warning' | 'neutral'
+  ) => {
+    if (!text || !text.trim()) return null;
+    const toneClass =
+      tone === 'success'
+        ? styles.calloutSuccess
+        : tone === 'warning'
+        ? styles.calloutWarning
+        : tone === 'neutral'
+        ? styles.calloutNeutral
+        : styles.calloutBlue;
+    const headingColor =
+      tone === 'success'
+        ? '#3E6B58'
+        : tone === 'warning'
+        ? '#9C6D34'
+        : tone === 'neutral'
+        ? primaryColor
+        : '#2C6491';
+
+    return (
+      <section className={`${styles.callout} ${toneClass}`}>
+        <div className={styles.calloutHeading} style={{ color: headingColor }}>
+          {label}
+        </div>
+        {renderStructuredProse(text, primaryColor)}
+      </section>
+    );
+  };
+
+  // Metadatos reales disponibles (sin campos vacíos)
+  const metaItems: Array<{ label: string; value: string }> = [];
+  if (clientName) metaItems.push({ label: 'Cliente', value: clientName });
+  if (clientAddress) metaItems.push({ label: 'Ubicación / Domicilio', value: clientAddress });
+  if (projectName) metaItems.push({ label: 'Proyecto / Referencia', value: projectName });
+  if (docType === 'work_report') {
+    const execDate = (payload as WorkReportPayload)?.execution_date;
+    if (execDate) metaItems.push({ label: 'Fecha de realización', value: formatDateAR(execDate) });
+  }
+  if (docType === 'quote' && validUntil) {
+    metaItems.push({ label: 'Validez del presupuesto', value: formatDateAR(validUntil) });
+  }
+
   return (
     <div
-      style={{
-        background: '#FFFFFF',
-        border: '1px solid var(--acj-border)',
-        borderRadius: 10,
-        overflow: 'hidden',
-        fontFamily: `'${appearance.font_family}', sans-serif`,
-        boxShadow: 'var(--acj-shadow-sm)',
-      }}
+      className={styles.sheet}
+      style={{ fontFamily: `'${appearance.font_family}', sans-serif` }}
     >
-      {/* Barra superior institucional */}
-      <div style={{ height: 5, background: appearance.primary_color }} />
-      <div style={{ height: 3, background: appearance.accent_color }} />
+      <div className={styles.topRulePrimary} style={{ background: primaryColor }} />
+      <div className={styles.topRuleSecondary} />
 
-      <div style={{ padding: '24px 26px' }}>
+      <div className={styles.inner}>
         {/* Encabezado */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            flexWrap: 'wrap',
-            gap: 16,
-            paddingBottom: 16,
-            borderBottom: '1px solid #DCE3EC',
-            marginBottom: 18,
-          }}
-        >
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <header className={styles.header}>
+          <div className={styles.companyBlock}>
             <BrandLogo
               logoUrl={snapshotVersion ? undefined : logoUrl}
               companyName={company.company_name || 'ACJ'}
-              primaryColor={appearance.primary_color}
+              primaryColor={primaryColor}
               accentColor={appearance.accent_color}
               size="md"
               showWordmark={false}
             />
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#354052' }}>
-                {company.company_name || 'ACJ'}
-              </div>
-              <div style={{ fontSize: 11.5, color: '#5C687A' }}>
-                {[company.legal_name, company.cuit ? `CUIT ${company.cuit}` : null]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
-              <div style={{ fontSize: 11.5, color: '#5C687A' }}>
-                {[company.address, company.city, company.province].filter(Boolean).join(', ')}
-              </div>
-              <div style={{ fontSize: 11.5, color: '#5C687A' }}>
-                {[company.phone, company.email].filter(Boolean).join(' · ')}
-              </div>
-              {appearance.pdf_header_text && (
-                <div style={{ fontSize: 11, color: '#657B72', marginTop: 2 }}>
-                  {appearance.pdf_header_text}
+              <div className={styles.companyName}>{company.company_name || 'ACJ'}</div>
+              {(company.legal_name || company.cuit) && (
+                <div className={styles.companyMeta}>
+                  {[company.legal_name, company.cuit ? `CUIT ${company.cuit}` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </div>
+              )}
+              {(company.address || company.city || company.province) && (
+                <div className={styles.companyMeta}>
+                  {[company.address, company.city, company.province].filter(Boolean).join(', ')}
+                </div>
+              )}
+              {(company.phone || company.email || company.website) && (
+                <div className={styles.companyMeta}>
+                  {[company.phone, company.email, company.website].filter(Boolean).join(' · ')}
+                </div>
+              )}
+              {appearance.pdf_header_text && (
+                <div className={styles.headerSubtitle}>{appearance.pdf_header_text}</div>
               )}
             </div>
           </div>
 
-          <div
-            style={{
-              background: '#E9EEF4',
-              padding: '10px 14px',
-              borderRadius: 8,
-              minWidth: 195,
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 700, color: appearance.primary_color }}>
-              {DOCUMENT_TYPE_LABELS[docType].toUpperCase()}
+          <div className={styles.docBadge}>
+            <div className={styles.docBadgeType} style={{ color: primaryColor }}>
+              {DOCUMENT_TYPE_LABELS[docType]}
             </div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#354052', marginTop: 2 }}>
-              {docNumber}
-            </div>
-            <div style={{ fontSize: 11.5, color: '#5C687A', marginTop: 3 }}>
+            <div className={styles.docBadgeNumber}>{docNumber}</div>
+            <div className={styles.docBadgeMeta}>
               Fecha: {formatDateAR(docDate)} · v{versionNumber}
             </div>
-            <div style={{ fontSize: 11.5, color: '#5C687A' }}>
-              Estado: {DOCUMENT_STATUS_LABELS[status]}
-            </div>
+            <div className={styles.docBadgeMeta}>Estado: {DOCUMENT_STATUS_LABELS[status]}</div>
           </div>
-        </div>
+        </header>
 
-        {/* Título y cliente */}
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#354052', marginBottom: 12 }}>
-          {title || 'Sin título'}
-        </h2>
+        {/* Título */}
+        <h2 className={styles.title}>{title || 'Sin título'}</h2>
 
-        {(clientName || projectName) && (
+        {/* Identificación dinámica */}
+        {metaItems.length > 0 && (
           <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: 12,
-              padding: '10px 14px',
-              background: '#F6F8FB',
-              border: '1px solid #DCE3EC',
-              borderRadius: 8,
-              marginBottom: 18,
-              fontSize: 12.5,
-            }}
+            className={styles.metaGrid}
+            style={{ borderLeftColor: primaryColor }}
           >
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#5C687A' }}>CLIENTE</div>
-              <div style={{ fontWeight: 600 }}>{clientName || 'Uso interno'}</div>
-              {clientAddress && <div style={{ color: '#5C687A', fontSize: 11.5 }}>{clientAddress}</div>}
-            </div>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#5C687A' }}>PROYECTO</div>
-              <div style={{ fontWeight: 600 }}>{projectName || 'Sin proyecto vinculado'}</div>
-              {validUntil && (
-                <div style={{ color: '#5C687A', fontSize: 11.5 }}>
-                  Válido hasta: {formatDateAR(validUntil)}
-                </div>
-              )}
-            </div>
+            {metaItems.map((m, i) => (
+              <div key={i}>
+                <div className={styles.metaLabel}>{m.label}</div>
+                <div className={styles.metaValue}>{m.value}</div>
+              </div>
+            ))}
           </div>
         )}
 
-        {/* Contenido específico */}
+        {/* Cuerpo diferenciado por categoría */}
         {docType === 'proposed_work' && (
           <>
             {renderSection(
@@ -232,7 +258,11 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
               (payload as ProposedWorkPayload).situation_description
             )}
             {renderSection('Necesidad detectada', (payload as ProposedWorkPayload).detected_need)}
-            {renderSection('Solución propuesta', (payload as ProposedWorkPayload).proposed_solution)}
+            {renderCallout(
+              'Solución propuesta',
+              (payload as ProposedWorkPayload).proposed_solution,
+              'blue'
+            )}
             {renderSection('Trabajos previstos', (payload as ProposedWorkPayload).planned_works)}
           </>
         )}
@@ -241,35 +271,33 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
           <>
             {renderSection('Descripción del trabajo', (payload as QuotePayload).work_description)}
             {items.length > 0 && (
-              <div style={{ overflowX: 'auto', marginBottom: 14 }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <div className={styles.tableWrap}>
+                <table className={styles.quoteTable}>
                   <thead>
-                    <tr style={{ background: appearance.primary_color, color: '#FFFFFF' }}>
-                      <th style={{ textAlign: 'left', padding: '8px 10px' }}>Categoría</th>
-                      <th style={{ textAlign: 'left', padding: '8px 10px' }}>Descripción</th>
-                      <th style={{ textAlign: 'right', padding: '8px 10px' }}>Cant.</th>
-                      <th style={{ textAlign: 'right', padding: '8px 10px' }}>Precio unit.</th>
-                      <th style={{ textAlign: 'right', padding: '8px 10px' }}>Subtotal</th>
+                    <tr style={{ background: primaryColor }}>
+                      <th>Categoría</th>
+                      <th>Descripción</th>
+                      <th style={{ textAlign: 'right' }}>Cant.</th>
+                      <th style={{ textAlign: 'right' }}>Precio unit.</th>
+                      <th style={{ textAlign: 'right' }}>Subtotal</th>
                     </tr>
                   </thead>
                   <tbody>
                     {items.map((it, idx) => (
-                      <tr key={idx} style={{ borderBottom: '1px solid #E9EEF4' }}>
-                        <td style={{ padding: '8px 10px' }}>
+                      <tr key={idx}>
+                        <td>
                           {it.item_category === 'material'
                             ? 'Material'
                             : it.item_category === 'labor'
                             ? 'Mano de obra'
                             : 'Otro'}
                         </td>
-                        <td style={{ padding: '8px 10px' }}>{it.description}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>
+                        <td>{it.description}</td>
+                        <td style={{ textAlign: 'right' }}>
                           {it.quantity} {it.unit}
                         </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right' }}>
-                          {formatCurrencyARS(it.unit_price)}
-                        </td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>
+                        <td style={{ textAlign: 'right' }}>{formatCurrencyARS(it.unit_price)}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>
                           {formatCurrencyARS(it.quantity * it.unit_price)}
                         </td>
                       </tr>
@@ -279,56 +307,31 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
-              <div
-                style={{
-                  minWidth: 230,
-                  padding: '10px 14px',
-                  background: '#F6F8FB',
-                  border: '1px solid #DCE3EC',
-                  borderRadius: 8,
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Subtotal:</span>
+            <div className={styles.totalsWrap}>
+              <div className={styles.totalsBox}>
+                <div className={styles.totalsRow}>
+                  <span>Subtotal</span>
                   <span>{formatCurrencyARS(totals.subtotal)}</span>
                 </div>
                 {totals.discountAmount > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#9E3F3F' }}>
-                    <span>Descuento:</span>
+                  <div className={styles.totalsRow} style={{ color: '#9E3F3F' }}>
+                    <span>Descuento</span>
                     <span>- {formatCurrencyARS(totals.discountAmount)}</span>
                   </div>
                 )}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    marginTop: 6,
-                    paddingTop: 6,
-                    borderTop: '1px solid #DCE3EC',
-                    fontWeight: 700,
-                    fontSize: 14.5,
-                    color: appearance.primary_color,
-                  }}
-                >
-                  <span>TOTAL:</span>
+                <div className={styles.totalsGrand} style={{ color: primaryColor }}>
+                  <span>TOTAL</span>
                   <span>{formatCurrencyARS(totals.total)}</span>
                 </div>
               </div>
             </div>
 
-            {renderSection('Condiciones', conditions)}
+            {renderCallout('Condiciones comerciales', conditions, 'neutral')}
           </>
         )}
 
         {docType === 'work_report' && (
           <>
-            {(payload as WorkReportPayload).execution_date &&
-              renderSection(
-                'Fecha de realización',
-                formatDateAR((payload as WorkReportPayload).execution_date)
-              )}
             {renderSection('Descripción del trabajo', (payload as WorkReportPayload).work_description)}
             {renderSection(
               'Equipo o materiales utilizados',
@@ -336,42 +339,49 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
             )}
             {renderSection('Trabajo ejecutado', (payload as WorkReportPayload).executed_work)}
             {renderSection('Pruebas realizadas', (payload as WorkReportPayload).tests_performed)}
-            {renderSection('Resultado', (payload as WorkReportPayload).result)}
-            {renderSection('Recomendaciones', (payload as WorkReportPayload).recommendations)}
+            {renderCallout(
+              'Resultado de la intervención',
+              (payload as WorkReportPayload).result,
+              'success'
+            )}
+            {renderCallout(
+              'Recomendaciones técnicas',
+              (payload as WorkReportPayload).recommendations,
+              'blue'
+            )}
           </>
         )}
 
         {docType === 'instruction' && (
           <>
-            {renderSection('Objetivo', (payload as InstructionPayload).objective)}
+            {renderCallout('Objetivo', (payload as InstructionPayload).objective, 'blue')}
             {renderSection(
               'Materiales o herramientas',
               (payload as InstructionPayload).materials_tools
             )}
             {(payload as InstructionPayload).steps &&
               (payload as InstructionPayload).steps!.length > 0 && (
-                <div style={{ marginBottom: 14 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: appearance.primary_color,
-                      textTransform: 'uppercase',
-                      marginBottom: 6,
-                    }}
-                  >
+                <section className={styles.section}>
+                  <div className={styles.sectionTitle} style={{ color: primaryColor }}>
                     Procedimiento paso a paso
                   </div>
-                  <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div className={styles.stepList}>
                     {(payload as InstructionPayload).steps!.map((st, i) => (
-                      <li key={i} style={{ fontSize: 13.5, color: '#354052' }}>
-                        {st.text}
-                      </li>
+                      <div key={i} className={styles.stepRow}>
+                        <span className={styles.stepBadge} style={{ color: primaryColor }}>
+                          {st.step_number || i + 1}
+                        </span>
+                        <span style={{ fontSize: 13.5, lineHeight: 1.55 }}>{st.text}</span>
+                      </div>
                     ))}
-                  </ol>
-                </div>
+                  </div>
+                </section>
               )}
-            {renderSection('Advertencias', (payload as InstructionPayload).warnings)}
+            {renderCallout(
+              'Advertencias de seguridad',
+              (payload as InstructionPayload).warnings,
+              'warning'
+            )}
             {renderSection('Recomendaciones', (payload as InstructionPayload).recommendations)}
           </>
         )}
@@ -379,53 +389,40 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
         {renderSection('Observaciones', observations)}
 
         {photos.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: appearance.primary_color,
-                textTransform: 'uppercase',
-                marginBottom: 8,
-              }}
-            >
+          <section className={styles.section}>
+            <div className={styles.sectionTitle} style={{ color: primaryColor }}>
               Registro fotográfico
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
+            <div className={styles.photoGrid}>
               {photos.map((ph) => (
-                <div key={ph.id} style={{ border: '1px solid #DCE3EC', borderRadius: 6, overflow: 'hidden' }}>
-                  <SignedImage
-                    bucket="document-files"
-                    storagePath={ph.storage_path}
-                    alt={ph.caption || ph.file_name}
-                    style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }}
-                  />
-                  {ph.caption && (
-                    <div style={{ padding: 6, fontSize: 11.5, color: '#5C687A' }}>{ph.caption}</div>
-                  )}
+                <div key={ph.id} className={styles.photoCard}>
+                  <div className={styles.photoStage}>
+                    <SignedImage
+                      bucket="document-files"
+                      storagePath={ph.storage_path}
+                      alt={ph.caption || ph.file_name}
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: '100%',
+                        objectFit: 'contain',
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+                  {ph.caption && <div className={styles.photoCaption}>{ph.caption}</div>}
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {/* Pie institucional */}
-        <div
-          style={{
-            marginTop: 22,
-            paddingTop: 10,
-            borderTop: '1px solid #DCE3EC',
-            display: 'flex',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 8,
-            fontSize: 11,
-            color: '#6B7787',
-          }}
-        >
-          <span>{appearance.pdf_footer_text || company.company_name}</span>
-          <span>Página 1 de 1</span>
-        </div>
+        <footer className={styles.footer}>
+          <span>{appearance.pdf_footer_text || company.company_name || 'ACJ'}</span>
+          <span>
+            {docNumber} · {company.company_name || 'ACJ'}
+          </span>
+        </footer>
       </div>
     </div>
   );

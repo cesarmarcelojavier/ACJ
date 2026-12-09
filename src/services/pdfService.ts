@@ -1,4 +1,3 @@
-import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type {
   CompanySettings,
@@ -15,25 +14,14 @@ import { DOCUMENT_STATUS_LABELS, DOCUMENT_TYPE_LABELS } from '@/config/constants
 import { formatCurrencyARS, formatDateAR, formatDateTimeAR } from '@/utils/date';
 import { computeQuoteTotals } from './documentsService';
 import { fetchStorageImageAsDataUrl } from './storageService';
+import {
+  PdfDocumentBuilder,
+  type LoadedImageAsset,
+  type MetadataField,
+} from './pdf/pdfLayout';
+import { buildPdfPalette, mapPdfFont, PDF_GEOMETRY } from './pdf/pdfTheme';
 
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return [41, 78, 121];
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return [Number.isNaN(r) ? 41 : r, Number.isNaN(g) ? 78 : g, Number.isNaN(b) ? 121 : b];
-}
-
-function mapPdfFont(fontFamily: string): 'helvetica' | 'times' {
-  if (fontFamily.toLowerCase().includes('serif')) return 'times';
-  return 'helvetica';
-}
-
-async function fetchPublicLogoAsDataUrl(): Promise<{
-  dataUrl: string;
-  format: 'JPEG';
-} | null> {
+async function fetchPublicLogoAsDataUrl(): Promise<LoadedImageAsset | null> {
   try {
     const res = await fetch('/acj-logo.jpg');
     if (!res.ok) return null;
@@ -50,7 +38,7 @@ async function fetchPublicLogoAsDataUrl(): Promise<{
   }
 }
 
-interface PdfExportOptions {
+export interface PdfExportOptions {
   document: DocumentRecord;
   items: DocumentItem[];
   photos: DocumentPhoto[];
@@ -58,10 +46,12 @@ interface PdfExportOptions {
   snapshotVersion?: DocumentVersion | null;
 }
 
-export async function exportDocumentToPdf(options: PdfExportOptions): Promise<void> {
+export async function generateDocumentPdfBlob(
+  options: PdfExportOptions
+): Promise<{ blob: Blob; filename: string }> {
   const { document: doc, items, photos, companySettings, snapshotVersion } = options;
 
-  // Use frozen historical snapshot if exporting an issued/historical version
+  // Respetar snapshot histórico cuando se exporta una versión emitida
   const effectiveDoc = snapshotVersion
     ? ({ ...doc, ...snapshotVersion.doc_snapshot } as DocumentRecord)
     : doc;
@@ -92,225 +82,89 @@ export async function exportDocumentToPdf(options: PdfExportOptions): Promise<vo
         website: companySettings.website,
       };
 
-  const primaryRgb = hexToRgb(appearance.primary_color || '#294E79');
-  const accentRgb = hexToRgb(appearance.accent_color || '#D5A66D');
-  const pdfFont = mapPdfFont(appearance.font_family || 'Inter');
+  const palette = buildPdfPalette(appearance.primary_color, appearance.accent_color);
+  const pdfFont = mapPdfFont(appearance.font_family);
+  const builder = new PdfDocumentBuilder(palette, pdfFont);
 
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = 15;
-  const contentWidth = pageWidth - margin * 2;
-
-  // Load custom logo from Storage or fallback to default ACJ logo from /acj-logo.jpg
+  // Cargar logotipo personalizado o predeterminado ACJ
   const storageLogo = appearance.logo_storage_path
     ? await fetchStorageImageAsDataUrl('company-assets', appearance.logo_storage_path)
     : null;
   const logoImage = storageLogo ?? (await fetchPublicLogoAsDataUrl());
 
-  const drawHeaderAndFooter = (pageNum: number, totalPages: number) => {
-    // Top bar accent
-    pdf.setFillColor(...primaryRgb);
-    pdf.rect(0, 0, pageWidth, 4, 'F');
-    pdf.setFillColor(...accentRgb);
-    pdf.rect(0, 4, pageWidth, 1.2, 'F');
+  // Título editorial
+  builder.drawDocumentTitle(effectiveDoc.title);
 
-    // Logo or geometric ACJ mark
-    if (logoImage) {
-      pdf.addImage(logoImage.dataUrl, logoImage.format, margin, 10, 16, 16);
-    } else {
-      pdf.setFillColor(...primaryRgb);
-      pdf.roundedRect(margin, 10, 14, 14, 2.5, 2.5, 'F');
-      pdf.setTextColor(255, 255, 255);
-      pdf.setFont(pdfFont, 'bold');
-      pdf.setFontSize(10);
-      pdf.text('ACJ', margin + 7, 19, { align: 'center' });
-    }
-
-    // Company details (left)
-    const textX = margin + (logoImage ? 20 : 18);
-    pdf.setTextColor(53, 64, 82);
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(13);
-    pdf.text(company.company_name || 'ACJ', textX, 15);
-
-    pdf.setFont(pdfFont, 'normal');
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(92, 104, 122);
-    const contactLine1 = [company.legal_name, company.cuit ? `CUIT: ${company.cuit}` : null]
-      .filter(Boolean)
-      .join(' · ');
-    const contactLine2 = [company.address, company.city, company.province].filter(Boolean).join(', ');
-    const contactLine3 = [company.phone, company.email, company.website].filter(Boolean).join(' · ');
-
-    if (contactLine1) pdf.text(contactLine1, textX, 19.5);
-    if (contactLine2) pdf.text(contactLine2, textX, 23.3);
-    if (contactLine3) pdf.text(contactLine3, textX, 27.1);
-    if (appearance.pdf_header_text) {
-      pdf.text(appearance.pdf_header_text, textX, 30.8);
-    }
-
-    // Document badge (right)
-    pdf.setFillColor(233, 238, 244);
-    pdf.roundedRect(pageWidth - margin - 62, 10, 62, 22, 2, 2, 'F');
-    pdf.setTextColor(...primaryRgb);
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(9.5);
-    pdf.text(DOCUMENT_TYPE_LABELS[effectiveDoc.doc_type].toUpperCase(), pageWidth - margin - 59, 15.5);
-
-    pdf.setTextColor(53, 64, 82);
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(11);
-    pdf.text(effectiveDoc.doc_number, pageWidth - margin - 59, 21.5);
-
-    pdf.setFont(pdfFont, 'normal');
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(92, 104, 122);
-    pdf.text(
-      `Fecha: ${formatDateAR(effectiveDoc.doc_date)} · v${
-        snapshotVersion ? snapshotVersion.version_number : effectiveDoc.current_version
-      }`,
-      pageWidth - margin - 59,
-      26.8
-    );
-    pdf.text(
-      `Estado: ${DOCUMENT_STATUS_LABELS[effectiveDoc.status]}`,
-      pageWidth - margin - 59,
-      30.4
-    );
-
-    // Header divider
-    pdf.setDrawColor(220, 227, 236);
-    pdf.line(margin, 35, pageWidth - margin, 35);
-
-    // Footer
-    pdf.setDrawColor(220, 227, 236);
-    pdf.line(margin, pageHeight - 16, pageWidth - margin, pageHeight - 16);
-    pdf.setFont(pdfFont, 'normal');
-    pdf.setFontSize(8);
-    pdf.setTextColor(110, 122, 138);
-    const footerLeft = appearance.pdf_footer_text || `${company.company_name || 'ACJ'} — ${contactLine3}`;
-    pdf.text(footerLeft.slice(0, 90), margin, pageHeight - 10.5);
-    pdf.text(
-      `Generado: ${formatDateTimeAR(new Date().toISOString())} · Página ${pageNum} de ${totalPages}`,
-      pageWidth - margin,
-      pageHeight - 10.5,
-      { align: 'right' }
-    );
-  };
-
-  let cursorY = 42;
-
-  const ensureSpace = (needed: number) => {
-    if (cursorY + needed > pageHeight - 24) {
-      pdf.addPage();
-      cursorY = 42;
-    }
-  };
-
-  const addSectionBlock = (heading: string, bodyText: string | null | undefined) => {
-    if (!bodyText || !bodyText.trim()) return;
-    ensureSpace(18);
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(10);
-    pdf.setTextColor(...primaryRgb);
-    pdf.text(heading, margin, cursorY);
-    cursorY += 4.5;
-
-    pdf.setFont(pdfFont, 'normal');
-    pdf.setFontSize(9.5);
-    pdf.setTextColor(53, 64, 82);
-    const lines = pdf.splitTextToSize(bodyText.trim(), contentWidth);
-    for (const line of lines) {
-      ensureSpace(6);
-      pdf.text(line, margin, cursorY);
-      cursorY += 4.5;
-    }
-    cursorY += 3.5;
-  };
-
-  // Title & Client metadata card
-  pdf.setFont(pdfFont, 'bold');
-  pdf.setFontSize(14);
-  pdf.setTextColor(53, 64, 82);
-  const titleLines = pdf.splitTextToSize(effectiveDoc.title, contentWidth);
-  pdf.text(titleLines, margin, cursorY);
-  cursorY += titleLines.length * 6 + 3;
-
-  if (effectiveDoc.client || effectiveDoc.project) {
-    pdf.setFillColor(246, 248, 251);
-    pdf.setDrawColor(220, 227, 236);
-    pdf.roundedRect(margin, cursorY, contentWidth, 18, 2, 2, 'FD');
-
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(92, 104, 122);
-    pdf.text('CLIENTE', margin + 4, cursorY + 5);
-    pdf.text('PROYECTO / REFERENCIA', margin + contentWidth / 2, cursorY + 5);
-
-    pdf.setFont(pdfFont, 'normal');
-    pdf.setFontSize(9.5);
-    pdf.setTextColor(53, 64, 82);
-    pdf.text(effectiveDoc.client?.business_name ?? 'Uso interno', margin + 4, cursorY + 10.5);
-    if (effectiveDoc.client?.address) {
-      pdf.setFontSize(8.2);
-      pdf.setTextColor(92, 104, 122);
-      pdf.text(
-        [effectiveDoc.client.address, effectiveDoc.client.city].filter(Boolean).join(', '),
-        margin + 4,
-        cursorY + 15
-      );
-    }
-
-    pdf.setFontSize(9.5);
-    pdf.setTextColor(53, 64, 82);
-    pdf.text(
-      effectiveDoc.project?.name ?? 'Sin proyecto vinculado',
-      margin + contentWidth / 2,
-      cursorY + 10.5
-    );
-    if (effectiveDoc.valid_until) {
-      pdf.setFontSize(8.2);
-      pdf.setTextColor(92, 104, 122);
-      pdf.text(
-        `Validez hasta: ${formatDateAR(effectiveDoc.valid_until)}`,
-        margin + contentWidth / 2,
-        cursorY + 15
-      );
-    }
-    cursorY += 24;
+  // Grilla dinámica de identificación (únicamente datos reales disponibles)
+  const metadataFields: MetadataField[] = [];
+  if (effectiveDoc.client?.business_name) {
+    metadataFields.push({ label: 'Cliente', value: effectiveDoc.client.business_name });
   }
+  const clientAddress = effectiveDoc.client
+    ? [effectiveDoc.client.address, effectiveDoc.client.city, effectiveDoc.client.province]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  if (clientAddress) {
+    metadataFields.push({ label: 'Ubicación / Domicilio', value: clientAddress });
+  }
+  if (effectiveDoc.project?.name) {
+    metadataFields.push({ label: 'Proyecto / Referencia', value: effectiveDoc.project.name });
+  }
+  if (effectiveDoc.doc_type === 'work_report') {
+    const execDate = (effectiveDoc.payload as WorkReportPayload | undefined)?.execution_date;
+    if (execDate) {
+      metadataFields.push({ label: 'Fecha de realización', value: formatDateAR(execDate) });
+    }
+  }
+  if (effectiveDoc.doc_type === 'quote' && effectiveDoc.valid_until) {
+    metadataFields.push({
+      label: 'Validez del presupuesto',
+      value: formatDateAR(effectiveDoc.valid_until),
+    });
+  }
+  builder.drawMetadataGrid(metadataFields);
 
-  // Body by Document Type
+  // Composición diferenciada según categoría documental
   if (effectiveDoc.doc_type === 'proposed_work') {
     const p = (effectiveDoc.payload ?? {}) as ProposedWorkPayload;
-    addSectionBlock('Descripción de la situación', p.situation_description);
-    addSectionBlock('Necesidad detectada', p.detected_need);
-    addSectionBlock('Solución propuesta', p.proposed_solution);
-    addSectionBlock('Trabajos previstos', p.planned_works);
+    builder.addSection('Descripción de la situación', p.situation_description);
+    builder.addSection('Necesidad detectada', p.detected_need);
+    builder.addCallout('Solución propuesta', p.proposed_solution, 'blue');
+    builder.addSection('Trabajos previstos', p.planned_works);
   } else if (effectiveDoc.doc_type === 'quote') {
     const p = (effectiveDoc.payload ?? {}) as QuotePayload;
-    addSectionBlock('Descripción del trabajo', p.work_description);
+    builder.addSection('Descripción del trabajo', p.work_description);
 
     if (effectiveItems.length > 0) {
-      ensureSpace(25);
-      autoTable(pdf, {
-        startY: cursorY,
-        margin: { left: margin, right: margin, top: 40, bottom: 22 },
+      builder.ensureSpace(28);
+      autoTable(builder.pdf, {
+        startY: builder.cursorY,
+        margin: {
+          left: builder.margin,
+          right: builder.margin,
+          top: PDF_GEOMETRY.topPageCont,
+          bottom: PDF_GEOMETRY.bottomMargin,
+        },
+        rowPageBreak: 'avoid',
         headStyles: {
-          fillColor: primaryRgb,
+          fillColor: palette.primary,
           textColor: [255, 255, 255],
           fontStyle: 'bold',
-          fontSize: 8.5,
+          fontSize: 8.4,
+          cellPadding: { top: 3, right: 3, bottom: 3, left: 3 },
         },
         bodyStyles: {
-          fontSize: 8.5,
-          textColor: [53, 64, 82],
+          fontSize: 8.6,
+          textColor: palette.textPrimary,
+          cellPadding: { top: 2.8, right: 3, bottom: 2.8, left: 3 },
+          lineColor: palette.border,
+          lineWidth: 0.15,
         },
         alternateRowStyles: {
-          fillColor: [248, 250, 252],
+          fillColor: palette.surface,
         },
-        head: [['Categoría', 'Descripción', 'Cant.', 'Unidad', 'Precio Unit.', 'Subtotal']],
+        head: [['Categoría', 'Descripción', 'Cant.', 'Unid.', 'Precio Unit.', 'Subtotal']],
         body: effectiveItems.map((it) => [
           it.item_category === 'material'
             ? 'Material'
@@ -324,13 +178,15 @@ export async function exportDocumentToPdf(options: PdfExportOptions): Promise<vo
           formatCurrencyARS(it.subtotal, effectiveDoc.currency),
         ]),
         columnStyles: {
-          2: { halign: 'right' },
-          4: { halign: 'right' },
-          5: { halign: 'right', fontStyle: 'bold' },
+          0: { cellWidth: 25 },
+          2: { halign: 'right', cellWidth: 16 },
+          3: { cellWidth: 15 },
+          4: { halign: 'right', cellWidth: 28 },
+          5: { halign: 'right', fontStyle: 'bold', cellWidth: 28 },
         },
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      cursorY = ((pdf as any).lastAutoTable?.finalY ?? cursorY) + 8;
+      builder.cursorY = ((builder.pdf as any).lastAutoTable?.finalY ?? builder.cursorY) + 7;
     }
 
     const totals = computeQuoteTotals(
@@ -338,133 +194,137 @@ export async function exportDocumentToPdf(options: PdfExportOptions): Promise<vo
       effectiveDoc.discount_type,
       effectiveDoc.discount_value
     );
-    ensureSpace(24);
-    const boxW = 74;
-    const boxX = pageWidth - margin - boxW;
-    pdf.setFillColor(246, 248, 251);
-    pdf.setDrawColor(220, 227, 236);
-    pdf.roundedRect(boxX, cursorY, boxW, totals.discountAmount > 0 ? 22 : 16, 2, 2, 'FD');
+    const boxW = 82;
+    const boxH = totals.discountAmount > 0 ? 25 : 18.5;
+    builder.ensureSpace(boxH + 6);
 
-    pdf.setFont(pdfFont, 'normal');
-    pdf.setFontSize(9);
-    pdf.setTextColor(92, 104, 122);
-    pdf.text('Subtotal:', boxX + 4, cursorY + 6);
-    pdf.text(
+    const boxX = builder.pageWidth - builder.margin - boxW;
+    const boxY = builder.cursorY;
+
+    builder.pdf.setFillColor(...palette.surface);
+    builder.pdf.setDrawColor(...palette.border);
+    builder.pdf.roundedRect(boxX, boxY, boxW, boxH, 1.8, 1.8, 'FD');
+
+    builder.pdf.setFont(pdfFont, 'normal');
+    builder.pdf.setFontSize(9);
+    builder.pdf.setTextColor(...palette.textSecondary);
+    builder.pdf.text('Subtotal', boxX + 4.5, boxY + 6);
+    builder.pdf.text(
       formatCurrencyARS(totals.subtotal, effectiveDoc.currency),
-      boxX + boxW - 4,
-      cursorY + 6,
+      boxX + boxW - 4.5,
+      boxY + 6,
       { align: 'right' }
     );
 
-    let totalY = cursorY + 12.5;
+    let totalY = boxY + 13.5;
     if (totals.discountAmount > 0) {
-      pdf.text('Descuento:', boxX + 4, cursorY + 11.5);
-      pdf.text(
+      builder.pdf.text('Descuento', boxX + 4.5, boxY + 11.5);
+      builder.pdf.text(
         `- ${formatCurrencyARS(totals.discountAmount, effectiveDoc.currency)}`,
-        boxX + boxW - 4,
-        cursorY + 11.5,
+        boxX + boxW - 4.5,
+        boxY + 11.5,
         { align: 'right' }
       );
-      totalY = cursorY + 18;
+      totalY = boxY + 19.5;
     }
 
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(10.5);
-    pdf.setTextColor(...primaryRgb);
-    pdf.text('TOTAL:', boxX + 4, totalY);
-    pdf.text(
+    builder.pdf.setDrawColor(...palette.border);
+    builder.pdf.line(boxX + 4, totalY - 4.5, boxX + boxW - 4, totalY - 4.5);
+
+    builder.pdf.setFont(pdfFont, 'bold');
+    builder.pdf.setFontSize(11);
+    builder.pdf.setTextColor(...palette.primary);
+    builder.pdf.text('TOTAL', boxX + 4.5, totalY);
+    builder.pdf.text(
       formatCurrencyARS(totals.total, effectiveDoc.currency),
-      boxX + boxW - 4,
+      boxX + boxW - 4.5,
       totalY,
       { align: 'right' }
     );
-    cursorY += (totals.discountAmount > 0 ? 26 : 20);
+    builder.cursorY = boxY + boxH + 7;
 
-    addSectionBlock('Condiciones comerciales', effectiveDoc.conditions);
+    builder.addCallout('Condiciones comerciales', effectiveDoc.conditions, 'neutral');
     if (effectiveDoc.approved_at) {
-      addSectionBlock(
+      builder.addCallout(
         'Registro de aprobación',
         `Aprobado el ${formatDateTimeAR(effectiveDoc.approved_at)}${
           effectiveDoc.approved_by_profile?.full_name
             ? ` por ${effectiveDoc.approved_by_profile.full_name}`
             : ''
-        }.`
+        }.`,
+        'success'
       );
     }
   } else if (effectiveDoc.doc_type === 'work_report') {
     const p = (effectiveDoc.payload ?? {}) as WorkReportPayload;
-    if (p.execution_date) {
-      addSectionBlock('Fecha de realización', formatDateAR(p.execution_date));
-    }
-    addSectionBlock('Descripción del trabajo', p.work_description);
-    addSectionBlock('Equipo o materiales utilizados', p.equipment_materials);
-    addSectionBlock('Trabajo ejecutado', p.executed_work);
-    addSectionBlock('Pruebas realizadas', p.tests_performed);
-    addSectionBlock('Resultado', p.result);
-    addSectionBlock('Recomendaciones', p.recommendations);
+    builder.addSection('Descripción del trabajo', p.work_description);
+    builder.addSection('Equipo o materiales utilizados', p.equipment_materials);
+    builder.addSection('Trabajo ejecutado', p.executed_work);
+    builder.addSection('Pruebas realizadas', p.tests_performed);
+    builder.addCallout('Resultado de la intervención', p.result, 'success');
+    builder.addCallout('Recomendaciones técnicas', p.recommendations, 'blue');
   } else if (effectiveDoc.doc_type === 'instruction') {
     const p = (effectiveDoc.payload ?? {}) as InstructionPayload;
-    addSectionBlock('Objetivo', p.objective);
-    addSectionBlock('Materiales o herramientas', p.materials_tools);
-
+    builder.addCallout('Objetivo', p.objective, 'blue');
+    builder.addSection('Materiales o herramientas', p.materials_tools);
     if (p.steps && p.steps.length > 0) {
-      ensureSpace(14);
-      pdf.setFont(pdfFont, 'bold');
-      pdf.setFontSize(10);
-      pdf.setTextColor(...primaryRgb);
-      pdf.text('Procedimiento paso a paso', margin, cursorY);
-      cursorY += 5;
-
-      for (const step of p.steps) {
-        const lineText = `${step.step_number}. ${step.text}`;
-        const wrapped = pdf.splitTextToSize(lineText, contentWidth - 4);
-        ensureSpace(wrapped.length * 4.6 + 2);
-        pdf.setFont(pdfFont, 'normal');
-        pdf.setFontSize(9.5);
-        pdf.setTextColor(53, 64, 82);
-        pdf.text(wrapped, margin + 2, cursorY);
-        cursorY += wrapped.length * 4.6 + 2;
-      }
-      cursorY += 2;
+      builder.addNumberedSteps('Procedimiento paso a paso', p.steps);
     }
-
-    addSectionBlock('Advertencias de seguridad', p.warnings);
-    addSectionBlock('Recomendaciones', p.recommendations);
+    builder.addCallout('Advertencias de seguridad', p.warnings, 'warning');
+    builder.addSection('Recomendaciones', p.recommendations);
   }
 
-  addSectionBlock('Observaciones', effectiveDoc.observations);
+  builder.addSection('Observaciones', effectiveDoc.observations);
 
-  // Photos section
+  // Registro fotográfico proporcional (grilla de 2 columnas)
   if (effectivePhotos.length > 0) {
-    ensureSpace(20);
-    pdf.setFont(pdfFont, 'bold');
-    pdf.setFontSize(10.5);
-    pdf.setTextColor(...primaryRgb);
-    pdf.text('Registro fotográfico', margin, cursorY);
-    cursorY += 6;
-
+    const loadedPhotos: Array<{ photo: DocumentPhoto; asset: LoadedImageAsset }> = [];
     for (const photo of effectivePhotos) {
-      const img = await fetchStorageImageAsDataUrl('document-files', photo.storage_path);
-      if (!img) continue;
-      ensureSpace(68);
-      pdf.addImage(img.dataUrl, img.format, margin, cursorY, 85, 56);
-      if (photo.caption) {
-        pdf.setFont(pdfFont, 'normal');
-        pdf.setFontSize(8.5);
-        pdf.setTextColor(92, 104, 122);
-        const capLines = pdf.splitTextToSize(photo.caption, contentWidth - 92);
-        pdf.text(capLines, margin + 90, cursorY + 6);
+      const asset = await fetchStorageImageAsDataUrl('document-files', photo.storage_path);
+      if (asset) {
+        loadedPhotos.push({ photo, asset });
       }
-      cursorY += 62;
+    }
+    if (loadedPhotos.length > 0) {
+      builder.addPhotoGrid('Registro fotográfico', loadedPhotos);
     }
   }
 
-  // Stamp headers and footers across every page
-  const totalPages = pdf.getNumberOfPages();
-  for (let i = 1; i <= totalPages; i++) {
-    pdf.setPage(i);
-    drawHeaderAndFooter(i, totalPages);
-  }
+  // Estampar encabezados (pág. 1 completo, pág. 2+ compacto) y pie de página en todas las hojas
+  const addressLine = [company.address, company.city, company.province].filter(Boolean).join(', ');
+  const contactLine = [company.phone, company.email, company.website].filter(Boolean).join(' · ');
 
-  pdf.save(`${effectiveDoc.doc_number}_${effectiveDoc.title.slice(0, 30).replace(/\s+/g, '_')}.pdf`);
+  builder.stampHeadersAndFooters({
+    companyName: company.company_name || 'ACJ',
+    legalName: company.legal_name,
+    cuit: company.cuit,
+    addressLine,
+    contactLine,
+    headerSubtitle: appearance.pdf_header_text,
+    footerText: appearance.pdf_footer_text,
+    docTypeLabel: DOCUMENT_TYPE_LABELS[effectiveDoc.doc_type],
+    docNumber: effectiveDoc.doc_number,
+    docDateLabel: formatDateAR(effectiveDoc.doc_date),
+    versionNumber: snapshotVersion ? snapshotVersion.version_number : effectiveDoc.current_version,
+    statusLabel: DOCUMENT_STATUS_LABELS[effectiveDoc.status],
+    logoImage,
+  });
+
+  const filename = `${effectiveDoc.doc_number}_${effectiveDoc.title
+    .slice(0, 32)
+    .replace(/\s+/g, '_')}.pdf`;
+  const blob = builder.pdf.output('blob');
+  return { blob, filename };
+}
+
+export async function exportDocumentToPdf(options: PdfExportOptions): Promise<void> {
+  const { blob, filename } = await generateDocumentPdfBlob(options);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

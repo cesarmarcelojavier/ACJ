@@ -12,6 +12,7 @@ import {
   Link2,
   Paperclip,
   Plus,
+  RefreshCw,
   Save,
   Send,
   Trash2,
@@ -47,7 +48,7 @@ import {
   uploadDocumentAttachment,
   uploadDocumentPhoto,
 } from '@/services/documentsService';
-import { exportDocumentToPdf } from '@/services/pdfService';
+import { exportDocumentToPdf, generateDocumentPdfBlob } from '@/services/pdfService';
 import { getSignedFileUrl } from '@/services/storageService';
 import { addDaysISO, formatCurrencyARS, formatDateTimeAR, getTodayArgentinaISO } from '@/utils/date';
 import { formatFileSize } from '@/utils/validators';
@@ -56,6 +57,7 @@ import { Modal } from '@/components/ui/Modal';
 import { SignedImage } from '@/components/ui/SignedImage';
 import { DocumentStatusBadge } from '@/components/ui/StatusBadge';
 import { DocumentPreview } from './DocumentPreview';
+import styles from './DocumentEditorModal.module.css';
 
 interface DocumentEditorModalProps {
   open: boolean;
@@ -94,6 +96,9 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
   const { settings, logoUrl } = useCompany();
 
   const [tab, setTab] = useState<EditorTab>('form');
+  const [previewMode, setPreviewMode] = useState<'editorial' | 'pdf'>('editorial');
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [generatingPreview, setGeneratingPreview] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -168,6 +173,11 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
       setFiles([]);
       setVersions([]);
       setTab('form');
+      setPreviewMode('editorial');
+      setPdfPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
       setDocType(initialDocType);
       setTitle('');
       const linkedProj = projects.find((p) => p.id === initialProjectId);
@@ -516,6 +526,129 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
   const selectedProject = projects.find((p) => p.id === projectId);
   const quoteTotals = computeQuoteTotals(items, discountType, discountValue);
 
+  useEffect(() => {
+    return () => {
+      if (pdfPreviewUrl) {
+        URL.revokeObjectURL(pdfPreviewUrl);
+      }
+    };
+  }, [pdfPreviewUrl]);
+
+  const buildPdfPreview = useCallback(
+    async (specificVersion?: DocumentVersion | null) => {
+      if (!settings) return;
+      setGeneratingPreview(true);
+      setError(null);
+      try {
+        const cleanItems: DocumentItem[] = items
+          .filter((i) => i.description.trim())
+          .map((i, idx) => ({
+            id: `preview-${idx}`,
+            document_id: docRecord?.id ?? 'draft',
+            sort_order: idx + 1,
+            item_category: i.item_category,
+            description: i.description,
+            quantity: Number(i.quantity || 0),
+            unit: i.unit || 'u.',
+            unit_price: Number(i.unit_price || 0),
+            subtotal: Math.round(Number(i.quantity || 0) * Number(i.unit_price || 0) * 100) / 100,
+          }));
+
+        const draftDoc: DocumentRecord = {
+          id: docRecord?.id ?? 'draft',
+          doc_number: docRecord?.doc_number ?? 'BORRADOR',
+          doc_type: docType,
+          title: title.trim() || 'Documento sin título',
+          client_id: clientId || null,
+          project_id: projectId || null,
+          doc_date: docDate,
+          status: specificVersion ? specificVersion.status_at_snapshot : status,
+          valid_until: docType === 'quote' ? validUntil || null : null,
+          discount_type: docType === 'quote' ? discountType : 'none',
+          discount_value: docType === 'quote' ? discountValue : 0,
+          subtotal: quoteTotals.subtotal,
+          total: quoteTotals.total,
+          currency: docRecord?.currency ?? 'ARS',
+          conditions: docType === 'quote' ? conditions.trim() || null : null,
+          observations: observations.trim() || null,
+          payload: currentPayload(),
+          current_version: docRecord?.current_version ?? 1,
+          issued_at: docRecord?.issued_at ?? null,
+          issued_by: docRecord?.issued_by ?? null,
+          approved_at: docRecord?.approved_at ?? null,
+          approved_by: docRecord?.approved_by ?? null,
+          converted_project_id: docRecord?.converted_project_id ?? null,
+          share_code: docRecord?.share_code ?? null,
+          share_slug: docRecord?.share_slug ?? null,
+          is_shared: docRecord?.is_shared ?? false,
+          shared_at: docRecord?.shared_at ?? null,
+          shared_by: docRecord?.shared_by ?? null,
+          created_at: docRecord?.created_at ?? new Date().toISOString(),
+          updated_at: docRecord?.updated_at ?? new Date().toISOString(),
+          created_by: docRecord?.created_by ?? null,
+          updated_by: docRecord?.updated_by ?? null,
+          client: selectedClient
+            ? {
+                id: selectedClient.id,
+                business_name: selectedClient.business_name,
+                cuit: null,
+                address: selectedClient.address,
+                city: selectedClient.city,
+                province: null,
+                phone: null,
+                email: null,
+              }
+            : null,
+          project: selectedProject ? { id: selectedProject.id, name: selectedProject.name } : null,
+          approved_by_profile: docRecord?.approved_by_profile ?? null,
+        };
+
+        const { blob } = await generateDocumentPdfBlob({
+          document: draftDoc,
+          items: specificVersion ? (specificVersion.items_snapshot as DocumentItem[]) : cleanItems,
+          photos: specificVersion ? specificVersion.photos_snapshot : photos,
+          companySettings: settings,
+          snapshotVersion: specificVersion ?? null,
+        });
+        const nextUrl = URL.createObjectURL(blob);
+        setPdfPreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return nextUrl;
+        });
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setGeneratingPreview(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      settings,
+      items,
+      docRecord,
+      docType,
+      title,
+      clientId,
+      projectId,
+      docDate,
+      status,
+      validUntil,
+      discountType,
+      discountValue,
+      quoteTotals.subtotal,
+      quoteTotals.total,
+      conditions,
+      observations,
+      pwPayload,
+      quoteWorkDesc,
+      reportPayload,
+      instrPayload,
+      selectedClient,
+      selectedProject,
+      photos,
+    ]
+  );
+
   return (
     <Modal
       open={open}
@@ -687,107 +820,134 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
           </div>
 
           {tab === 'form' && (
-            <div className="acj-form-grid">
-              {!docRecord && isManager && (
-                <div className="acj-field">
-                  <label className="acj-label">Categoría</label>
-                  <select
-                    className="acj-select"
-                    value={docType}
-                    onChange={(e) => setDocType(e.target.value as DocumentType)}
-                  >
-                    {(Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[]).map((dt) => (
-                      <option key={dt} value={dt}>
-                        {DOCUMENT_TYPE_LABELS[dt]}
-                      </option>
-                    ))}
-                  </select>
+            <div className={styles.formSections}>
+              {/* Bloque 1: Identificación y referencia */}
+              <div className={styles.formGroup}>
+                <div className={styles.groupHeader}>
+                  <span className={styles.groupTitle}>1. Identificación y referencia</span>
+                  <span className={styles.groupSubtitle}>
+                    Datos generales, cliente y vínculo con proyecto
+                  </span>
                 </div>
-              )}
+                <div className="acj-form-grid">
+                  {!docRecord && isManager && (
+                    <div className="acj-field">
+                      <label className="acj-label">Categoría</label>
+                      <select
+                        className="acj-select"
+                        value={docType}
+                        onChange={(e) => setDocType(e.target.value as DocumentType)}
+                      >
+                        {(Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[]).map((dt) => (
+                          <option key={dt} value={dt}>
+                            {DOCUMENT_TYPE_LABELS[dt]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
-              <div className="acj-field">
-                <label className="acj-label">Estado</label>
-                <select
-                  className="acj-select"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as DocumentStatus)}
-                >
-                  {(Object.keys(DOCUMENT_STATUS_LABELS) as DocumentStatus[]).map((st) => (
-                    <option key={st} value={st}>
-                      {DOCUMENT_STATUS_LABELS[st]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className="acj-field">
+                    <label className="acj-label">Estado</label>
+                    <select
+                      className="acj-select"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as DocumentStatus)}
+                    >
+                      {(Object.keys(DOCUMENT_STATUS_LABELS) as DocumentStatus[]).map((st) => (
+                        <option key={st} value={st}>
+                          {DOCUMENT_STATUS_LABELS[st]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="acj-field acj-form-full">
-                <label className="acj-label">Título del documento *</label>
-                <input
-                  type="text"
-                  className="acj-input"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                />
-              </div>
+                  <div className="acj-field acj-form-full">
+                    <label className="acj-label">Título del documento *</label>
+                    <input
+                      type="text"
+                      className="acj-input"
+                      placeholder="Ej.: Adecuación de tablero eléctrico y CCTV"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required
+                    />
+                  </div>
 
-              <div className="acj-field">
-                <label className="acj-label">
-                  Cliente {docType === 'instruction' ? '(opcional)' : '*'}
-                </label>
-                <select
-                  className="acj-select"
-                  value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
-                >
-                  <option value="">{docType === 'instruction' ? 'Sin cliente' : 'Seleccionar...'}</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.business_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="acj-field">
-                <label className="acj-label">Proyecto relacionado (opcional)</label>
-                <select
-                  className="acj-select"
-                  value={projectId}
-                  onChange={(e) => setProjectId(e.target.value)}
-                >
-                  <option value="">Sin proyecto</option>
-                  {projects
-                    .filter((p) => !clientId || p.client_id === clientId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
+                  <div className="acj-field">
+                    <label className="acj-label">
+                      Cliente {docType === 'instruction' ? '(opcional)' : '*'}
+                    </label>
+                    <select
+                      className="acj-select"
+                      value={clientId}
+                      onChange={(e) => setClientId(e.target.value)}
+                    >
+                      <option value="">
+                        {docType === 'instruction' ? 'Sin cliente' : 'Seleccionar...'}
                       </option>
-                    ))}
-                </select>
-              </div>
+                      {clients.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.business_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="acj-field">
-                <label className="acj-label">Fecha</label>
-                <input
-                  type="date"
-                  className="acj-input"
-                  value={docDate}
-                  onChange={(e) => setDocDate(e.target.value)}
-                />
-              </div>
+                  <div className="acj-field">
+                    <label className="acj-label">Proyecto relacionado (opcional)</label>
+                    <select
+                      className="acj-select"
+                      value={projectId}
+                      onChange={(e) => setProjectId(e.target.value)}
+                    >
+                      <option value="">Sin proyecto</option>
+                      {projects
+                        .filter((p) => !clientId || p.client_id === clientId)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
 
-              {docType === 'quote' && (
-                <div className="acj-field">
-                  <label className="acj-label">Validez del presupuesto</label>
-                  <input
-                    type="date"
-                    className="acj-input"
-                    value={validUntil}
-                    onChange={(e) => setValidUntil(e.target.value)}
-                  />
+                  <div className="acj-field">
+                    <label className="acj-label">Fecha</label>
+                    <input
+                      type="date"
+                      className="acj-input"
+                      value={docDate}
+                      onChange={(e) => setDocDate(e.target.value)}
+                    />
+                  </div>
+
+                  {docType === 'quote' && (
+                    <div className="acj-field">
+                      <label className="acj-label">Validez del presupuesto</label>
+                      <input
+                        type="date"
+                        className="acj-input"
+                        value={validUntil}
+                        onChange={(e) => setValidUntil(e.target.value)}
+                      />
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
+
+              {/* Bloque 2: Contenido específico */}
+              <div className={styles.formGroup}>
+                <div className={styles.groupHeader}>
+                  <span className={styles.groupTitle}>
+                    2. Contenido — {DOCUMENT_TYPE_LABELS[docType]}
+                  </span>
+                  <span className={styles.groupSubtitle}>
+                    Podés usar saltos de línea, guiones (-) o numeración (1.) para organizar listas
+                    en el PDF
+                  </span>
+                </div>
+                <div className="acj-form-grid">
 
               {/* Campos específicos por categoría */}
               {docType === 'proposed_work' && (
@@ -869,17 +1029,9 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                       </button>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                    <div className={styles.quoteItemsList}>
                       {items.map((it, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: '130px 2fr 80px 70px 120px auto',
-                            gap: 6,
-                            alignItems: 'center',
-                          }}
-                        >
+                        <div key={idx} className={styles.quoteItemRow}>
                           <select
                             className="acj-select"
                             value={it.item_category}
@@ -895,7 +1047,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                           </select>
                           <input
                             type="text"
-                            className="acj-input"
+                            className={`acj-input ${styles.quoteItemDesc}`}
                             placeholder="Descripción"
                             value={it.description}
                             onChange={(e) => {
@@ -985,19 +1137,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                     />
                   </div>
 
-                  <div
-                    className="acj-form-full"
-                    style={{
-                      padding: 12,
-                      background: 'var(--acj-surface-subtle)',
-                      borderRadius: 8,
-                      border: '1px solid var(--acj-border)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 10,
-                    }}
-                  >
+                  <div className={`acj-form-full ${styles.quoteTotalsBar}`}>
                     <span>
                       Subtotal: <strong>{formatCurrencyARS(quoteTotals.subtotal)}</strong>
                     </span>
@@ -1205,19 +1345,66 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                 </>
               )}
 
-              <div className="acj-field acj-form-full">
-                <label className="acj-label">Observaciones generales</label>
-                <textarea
-                  className="acj-textarea"
-                  value={observations}
-                  onChange={(e) => setObservations(e.target.value)}
-                />
+                </div>
+              </div>
+
+              {/* Bloque 3: Observaciones */}
+              <div className={styles.formGroup}>
+                <div className={styles.groupHeader}>
+                  <span className={styles.groupTitle}>3. Cierre y observaciones</span>
+                </div>
+                <div className="acj-field">
+                  <label className="acj-label">Observaciones generales</label>
+                  <textarea
+                    className="acj-textarea"
+                    value={observations}
+                    onChange={(e) => setObservations(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
           )}
 
           {tab === 'preview' && settings && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className={styles.previewToolbar}>
+                <div className={styles.previewModeSwitch}>
+                  <button
+                    type="button"
+                    className={`${styles.previewModeBtn} ${
+                      previewMode === 'editorial' ? styles.previewModeBtnActive : ''
+                    }`}
+                    onClick={() => setPreviewMode('editorial')}
+                  >
+                    Vista lectura
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.previewModeBtn} ${
+                      previewMode === 'pdf' ? styles.previewModeBtnActive : ''
+                    }`}
+                    onClick={() => {
+                      setPreviewMode('pdf');
+                      buildPdfPreview(previewVersion);
+                    }}
+                  >
+                    Vista PDF real (A4)
+                  </button>
+                </div>
+
+                {previewMode === 'pdf' && (
+                  <button
+                    type="button"
+                    className="acj-btn acj-btn-secondary acj-btn-sm"
+                    onClick={() => buildPdfPreview(previewVersion)}
+                    disabled={generatingPreview}
+                  >
+                    <RefreshCw size={14} />{' '}
+                    {generatingPreview ? 'Generando...' : 'Actualizar PDF'}
+                  </button>
+                )}
+              </div>
+
               {previewVersion && (
                 <div className="acj-alert acj-alert-info">
                   Estás viendo la versión histórica congelada{' '}
@@ -1226,36 +1413,69 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                   intacta.
                 </div>
               )}
-              <DocumentPreview
-                docNumber={docRecord?.doc_number ?? 'BORRADOR'}
-                docType={docType}
-                title={title}
-                docDate={docDate}
-                status={previewVersion ? previewVersion.status_at_snapshot : status}
-                validUntil={docType === 'quote' ? validUntil : null}
-                clientName={selectedClient?.business_name}
-                clientAddress={
-                  selectedClient
-                    ? [selectedClient.address, selectedClient.city].filter(Boolean).join(', ')
-                    : null
-                }
-                projectName={selectedProject?.name}
-                discountType={discountType}
-                discountValue={discountValue}
-                conditions={conditions}
-                observations={observations}
-                payload={previewVersion ? (previewVersion.doc_snapshot.payload as Record<string, unknown>) : currentPayload()}
-                items={
-                  previewVersion
-                    ? (previewVersion.items_snapshot as DocumentItem[])
-                    : items.filter((i) => i.description.trim())
-                }
-                photos={previewVersion ? previewVersion.photos_snapshot : photos}
-                companySettings={settings}
-                logoUrl={logoUrl}
-                versionNumber={previewVersion?.version_number ?? docRecord?.current_version ?? 1}
-                snapshotVersion={previewVersion}
-              />
+
+              {previewMode === 'editorial' ? (
+                <DocumentPreview
+                  docNumber={docRecord?.doc_number ?? 'BORRADOR'}
+                  docType={docType}
+                  title={title}
+                  docDate={docDate}
+                  status={previewVersion ? previewVersion.status_at_snapshot : status}
+                  validUntil={docType === 'quote' ? validUntil : null}
+                  clientName={selectedClient?.business_name}
+                  clientAddress={
+                    selectedClient
+                      ? [selectedClient.address, selectedClient.city].filter(Boolean).join(', ')
+                      : null
+                  }
+                  projectName={selectedProject?.name}
+                  discountType={discountType}
+                  discountValue={discountValue}
+                  conditions={conditions}
+                  observations={observations}
+                  payload={
+                    previewVersion
+                      ? (previewVersion.doc_snapshot.payload as Record<string, unknown>)
+                      : currentPayload()
+                  }
+                  items={
+                    previewVersion
+                      ? (previewVersion.items_snapshot as DocumentItem[])
+                      : items.filter((i) => i.description.trim())
+                  }
+                  photos={previewVersion ? previewVersion.photos_snapshot : photos}
+                  companySettings={settings}
+                  logoUrl={logoUrl}
+                  versionNumber={previewVersion?.version_number ?? docRecord?.current_version ?? 1}
+                  snapshotVersion={previewVersion}
+                />
+              ) : generatingPreview ? (
+                <LoadingSpinner label="Renderizando páginas A4..." />
+              ) : pdfPreviewUrl ? (
+                <>
+                  <div className={styles.pdfFrameWrap}>
+                    <iframe
+                      title="Vista previa PDF real"
+                      src={pdfPreviewUrl}
+                      className={styles.pdfFrame}
+                    />
+                  </div>
+                  <div className={styles.mobilePdfFallback}>
+                    <p style={{ fontSize: 13, color: 'var(--acj-graphite)' }}>
+                      En dispositivos móviles el visor embebido puede no estar disponible. Descargá el
+                      PDF generado para revisar su paginación exacta.
+                    </p>
+                    <button
+                      type="button"
+                      className="acj-btn acj-btn-primary acj-btn-sm"
+                      onClick={() => handleExportPdf(previewVersion)}
+                      disabled={exporting}
+                    >
+                      <Download size={14} /> Descargar PDF
+                    </button>
+                  </div>
+                </>
+              ) : null}
             </div>
           )}
 
@@ -1449,6 +1669,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                         className="acj-btn acj-btn-secondary acj-btn-sm"
                         onClick={() => {
                           setPreviewVersion(v);
+                          setPreviewMode('editorial');
                           setTab('preview');
                         }}
                       >

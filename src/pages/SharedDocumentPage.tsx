@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
-import { Download, FileWarning, Lock } from 'lucide-react';
+import { Download, FileWarning, Lock, Printer } from 'lucide-react';
 import type { CompanySettings, DocumentRecord } from '@/types/database';
 import {
   fetchSharedDocumentBySlug,
@@ -176,8 +176,9 @@ export const SharedDocumentPage: React.FC = () => {
       }}
     >
       <div style={{ maxWidth: 920, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <style>{`@media print { .acj-no-print { display: none !important; } }`}</style>
         <div
-          className="acj-card"
+          className="acj-card acj-no-print"
           style={{
             padding: '12px 16px',
             display: 'flex',
@@ -192,14 +193,23 @@ export const SharedDocumentPage: React.FC = () => {
             <span>Documento compartido en modo <strong>solo lectura</strong> para cliente</span>
           </div>
 
-          <button
-            type="button"
-            className="acj-btn acj-btn-primary acj-btn-sm"
-            onClick={handleDownloadPdf}
-            disabled={exporting}
-          >
-            <Download size={14} /> {exporting ? 'Generando PDF...' : 'Descargar PDF'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="acj-btn acj-btn-secondary acj-btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer size={14} /> Imprimir
+            </button>
+            <button
+              type="button"
+              className="acj-btn acj-btn-primary acj-btn-sm"
+              onClick={handleDownloadPdf}
+              disabled={exporting}
+            >
+              <Download size={14} /> {exporting ? 'Generando PDF...' : 'Descargar PDF'}
+            </button>
+          </div>
         </div>
 
         <DocumentPreview

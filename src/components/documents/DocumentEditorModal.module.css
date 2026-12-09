@@ -1,0 +1,138 @@
+.formSections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.formGroup {
+  background: var(--acj-surface-subtle);
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.groupHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--acj-border);
+}
+
+.groupTitle {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--acj-primary);
+}
+
+.groupSubtitle {
+  font-size: 12px;
+  color: var(--acj-graphite-muted);
+}
+
+.quoteItemsList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.quoteItemRow {
+  display: grid;
+  grid-template-columns: 130px 2fr 80px 72px 120px auto;
+  gap: 8px;
+  align-items: center;
+  background: var(--acj-white);
+  padding: 8px;
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-sm);
+}
+
+.quoteTotalsBar {
+  padding: 12px 16px;
+  background: var(--acj-white);
+  border-radius: var(--acj-radius-sm);
+  border: 1px solid var(--acj-border);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.previewToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.previewModeSwitch {
+  display: inline-flex;
+  background: var(--acj-light-gray);
+  padding: 3px;
+  border-radius: var(--acj-radius-sm);
+  gap: 2px;
+}
+
+.previewModeBtn {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--acj-graphite-muted);
+}
+
+.previewModeBtnActive {
+  background: var(--acj-white);
+  color: var(--acj-primary);
+  font-weight: 600;
+  box-shadow: var(--acj-shadow-xs);
+}
+
+.pdfFrameWrap {
+  border: 1px solid var(--acj-border);
+  border-radius: var(--acj-radius-md);
+  overflow: hidden;
+  background: #e9eef4;
+}
+
+.pdfFrame {
+  width: 100%;
+  height: 620px;
+  border: none;
+  display: block;
+}
+
+.mobilePdfFallback {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .quoteItemRow {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .quoteItemDesc {
+    grid-column: 1 / -1;
+  }
+
+  .pdfFrameWrap {
+    display: none;
+  }
+
+  .mobilePdfFallback {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    background: var(--acj-surface-subtle);
+    border: 1px solid var(--acj-border);
+    border-radius: var(--acj-radius-md);
+  }
+}
