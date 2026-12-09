@@ -567,7 +567,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
 
           {tab === 'form' && (
             <div className="acj-form-grid">
-              {!docRecord && (
+              {!docRecord && isManager && (
                 <div className="acj-field">
                   <label className="acj-label">Categoría</label>
                   <select

@@ -335,7 +335,7 @@ CREATE POLICY "project_files_delete_mgmt"
 CREATE POLICY "tasks_select_authorized"
   ON public.tasks FOR SELECT
   TO authenticated
-  USING (public.is_active_user() AND public.can_access_task(id));
+  USING (public.is_active_user());
 
 CREATE POLICY "tasks_insert_mgmt"
   ON public.tasks FOR INSERT
@@ -442,7 +442,19 @@ CREATE POLICY "calendar_event_members_write_mgmt"
 CREATE POLICY "documents_select_authorized"
   ON public.documents FOR SELECT
   TO authenticated
-  USING (public.can_access_document(id));
+  USING (
+    public.is_active_user()
+    AND (
+      public.is_admin_or_coordinator()
+      OR doc_type <> 'quote'
+      OR created_by = auth.uid()
+      OR EXISTS (
+        SELECT 1 FROM public.profiles pr
+        WHERE pr.id = auth.uid()
+          AND COALESCE((pr.permissions_override->>'can_view_quotes')::boolean, TRUE) = TRUE
+      )
+    )
+  );
 
 CREATE POLICY "documents_insert_authorized"
   ON public.documents FOR INSERT
