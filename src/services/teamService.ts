@@ -70,6 +70,15 @@ export async function adminCreateOrInviteUser(payload: {
   });
 
   if (error) {
+    // Fallback para activar/desactivar perfil directamente por RLS si la Edge Function no está desplegada
+    if (payload.action === 'set_active' && payload.user_id && typeof payload.is_active === 'boolean') {
+      const { error: fallbackErr } = await supabase
+        .from('profiles')
+        .update({ is_active: payload.is_active })
+        .eq('id', payload.user_id);
+      if (!fallbackErr) return;
+    }
+
     let detailedMsg = error.message;
     const ctx = (error as { context?: Response }).context;
     if (ctx && typeof ctx.json === 'function') {

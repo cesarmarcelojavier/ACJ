@@ -102,8 +102,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   avatar_path TEXT,
   permissions_override JSONB NOT NULL DEFAULT '{
     "can_create_reports": true,
-    "can_view_all_clients": false,
-    "can_view_quotes": false
+    "can_view_all_clients": true,
+    "can_view_quotes": true
   }'::jsonb,
   notification_preferences JSONB NOT NULL DEFAULT '{
     "task_assigned": true,

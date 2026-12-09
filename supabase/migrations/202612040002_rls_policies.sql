@@ -90,11 +90,7 @@ AS $$
     SELECT 1
     FROM public.tasks t
     WHERE t.id = p_task_id
-      AND (
-        public.is_admin_or_coordinator()
-        OR t.assigned_to = auth.uid()
-        OR public.is_assigned_to_project(t.project_id)
-      )
+      AND public.is_active_user()
   );
 $$;
 
@@ -111,7 +107,7 @@ AS $$
       SELECT 1 FROM public.profiles pr
       WHERE pr.id = auth.uid()
         AND pr.is_active = TRUE
-        AND COALESCE((pr.permissions_override->>'can_view_all_clients')::boolean, FALSE) = TRUE
+        AND COALESCE((pr.permissions_override->>'can_view_all_clients')::boolean, TRUE) = TRUE
     )
     OR EXISTS (
       SELECT 1 FROM public.projects p
@@ -141,19 +137,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT
-    public.is_admin_or_coordinator()
-    OR EXISTS (
-      SELECT 1 FROM public.calendar_events ce
-      WHERE ce.id = p_event_id
-        AND (
-          ce.responsible_user_id = auth.uid()
-          OR EXISTS (
-            SELECT 1 FROM public.calendar_event_members cem
-            WHERE cem.event_id = ce.id AND cem.user_id = auth.uid()
-          )
-        )
-    );
+  SELECT public.is_active_user();
 $$;
 
 CREATE OR REPLACE FUNCTION public.can_access_document(p_document_id UUID)
@@ -167,26 +151,15 @@ AS $$
     SELECT 1
     FROM public.documents d
     WHERE d.id = p_document_id
+      AND public.is_active_user()
       AND (
         public.is_admin_or_coordinator()
-        OR (
-          public.is_active_user()
-          AND (
-            d.created_by = auth.uid()
-            OR (d.project_id IS NOT NULL AND public.is_assigned_to_project(d.project_id))
-            OR (
-              d.doc_type = 'instruction'
-              AND (d.client_id IS NULL OR public.can_access_client(d.client_id))
-            )
-          )
-          AND (
-            d.doc_type <> 'quote'
-            OR EXISTS (
-              SELECT 1 FROM public.profiles pr
-              WHERE pr.id = auth.uid()
-                AND COALESCE((pr.permissions_override->>'can_view_quotes')::boolean, FALSE) = TRUE
-            )
-          )
+        OR d.doc_type <> 'quote'
+        OR d.created_by = auth.uid()
+        OR EXISTS (
+          SELECT 1 FROM public.profiles pr
+          WHERE pr.id = auth.uid()
+            AND COALESCE((pr.permissions_override->>'can_view_quotes')::boolean, TRUE) = TRUE
         )
       )
   );
@@ -309,10 +282,7 @@ CREATE POLICY "client_locations_delete_mgmt"
 CREATE POLICY "projects_select_authorized"
   ON public.projects FOR SELECT
   TO authenticated
-  USING (
-    public.is_active_user()
-    AND (public.is_admin_or_coordinator() OR public.is_assigned_to_project(id))
-  );
+  USING (public.is_active_user());
 
 CREATE POLICY "projects_insert_mgmt"
   ON public.projects FOR INSERT
@@ -333,10 +303,7 @@ CREATE POLICY "projects_delete_admin"
 CREATE POLICY "project_members_select_authorized"
   ON public.project_members FOR SELECT
   TO authenticated
-  USING (
-    public.is_active_user()
-    AND (public.is_admin_or_coordinator() OR public.is_assigned_to_project(project_id))
-  );
+  USING (public.is_active_user());
 
 CREATE POLICY "project_members_write_mgmt"
   ON public.project_members FOR ALL
@@ -347,10 +314,7 @@ CREATE POLICY "project_members_write_mgmt"
 CREATE POLICY "project_files_select_authorized"
   ON public.project_files FOR SELECT
   TO authenticated
-  USING (
-    public.is_active_user()
-    AND (public.is_admin_or_coordinator() OR public.is_assigned_to_project(project_id))
-  );
+  USING (public.is_active_user());
 
 CREATE POLICY "project_files_insert_authorized"
   ON public.project_files FOR INSERT
@@ -488,7 +452,6 @@ CREATE POLICY "documents_insert_authorized"
     OR (
       public.is_active_user()
       AND doc_type = 'work_report'
-      AND (project_id IS NULL OR public.is_assigned_to_project(project_id))
       AND EXISTS (
         SELECT 1 FROM public.profiles pr
         WHERE pr.id = auth.uid()
@@ -610,14 +573,7 @@ CREATE POLICY "notifications_delete_own"
 CREATE POLICY "activity_logs_select_authorized"
   ON public.activity_logs FOR SELECT
   TO authenticated
-  USING (
-    public.is_active_user()
-    AND (
-      public.is_admin_or_coordinator()
-      OR actor_id = auth.uid()
-      OR (project_id IS NOT NULL AND public.is_assigned_to_project(project_id))
-    )
-  );
+  USING (public.is_active_user());
 
 CREATE POLICY "activity_logs_insert_active"
   ON public.activity_logs FOR INSERT

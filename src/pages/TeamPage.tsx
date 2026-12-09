@@ -40,8 +40,8 @@ export const TeamPage: React.FC = () => {
   const [editTitle, setEditTitle] = useState('');
   const [editPerms, setEditPerms] = useState<PermissionsOverride>({
     can_create_reports: true,
-    can_view_all_clients: false,
-    can_view_quotes: false,
+    can_view_all_clients: true,
+    can_view_quotes: true,
   });
 
   const loadAll = useCallback(async () => {
@@ -110,8 +110,8 @@ export const TeamPage: React.FC = () => {
     setEditTitle(m.job_title || '');
     setEditPerms({
       can_create_reports: m.permissions_override?.can_create_reports ?? true,
-      can_view_all_clients: m.permissions_override?.can_view_all_clients ?? false,
-      can_view_quotes: m.permissions_override?.can_view_quotes ?? false,
+      can_view_all_clients: m.permissions_override?.can_view_all_clients ?? true,
+      can_view_quotes: m.permissions_override?.can_view_quotes ?? true,
     });
   };
 

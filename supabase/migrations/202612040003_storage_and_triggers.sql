@@ -50,14 +50,7 @@ CREATE POLICY "company_assets_delete_admin"
 CREATE POLICY "project_files_storage_select"
   ON storage.objects FOR SELECT
   TO authenticated
-  USING (
-    bucket_id = 'project-files'
-    AND public.is_active_user()
-    AND (
-      public.is_admin_or_coordinator()
-      OR public.is_assigned_to_project(public.safe_uuid(split_part(name, '/', 1)))
-    )
-  );
+  USING (bucket_id = 'project-files' AND public.is_active_user());
 
 CREATE POLICY "project_files_storage_insert"
   ON storage.objects FOR INSERT
@@ -82,11 +75,7 @@ CREATE POLICY "project_files_storage_delete"
 CREATE POLICY "task_files_storage_select"
   ON storage.objects FOR SELECT
   TO authenticated
-  USING (
-    bucket_id = 'task-files'
-    AND public.is_active_user()
-    AND public.can_access_task(public.safe_uuid(split_part(name, '/', 1)))
-  );
+  USING (bucket_id = 'task-files' AND public.is_active_user());
 
 CREATE POLICY "task_files_storage_insert"
   ON storage.objects FOR INSERT
