@@ -12,6 +12,10 @@ import type {
 export const APP_TIMEZONE =
   import.meta.env.VITE_APP_TIMEZONE || 'America/Argentina/Buenos_Aires';
 
+export const PUBLIC_SHARE_BASE_URL = (
+  import.meta.env.VITE_PUBLIC_SHARE_URL || 'https://plataformaacj.vercel.app'
+).replace(/\/+$/, '');
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrador',
   coordinator: 'Coordinador',

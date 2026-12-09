@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   Camera,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
+  ExternalLink,
   Eye,
   History,
+  Link2,
   Paperclip,
   Plus,
   Save,
@@ -29,10 +33,13 @@ import type {
 } from '@/types/database';
 import { DOCUMENT_STATUS_LABELS, DOCUMENT_TYPE_LABELS } from '@/config/constants';
 import {
+  buildPublicShareUrl,
   computeQuoteTotals,
   convertQuoteToProject,
   deleteDocumentAttachment,
   deleteDocumentPhoto,
+  disableDocumentShareLink,
+  enableDocumentShareLink,
   fetchDocumentDetail,
   issueDocumentSnapshot,
   saveDocument,
@@ -94,6 +101,8 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const [docRecord, setDocRecord] = useState<DocumentRecord | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [photos, setPhotos] = useState<DocumentPhoto[]>([]);
   const [files, setFiles] = useState<DocumentFile[]>([]);
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
@@ -153,6 +162,8 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
 
     if (!documentId) {
       setDocRecord(null);
+      setShareUrl(null);
+      setCopiedLink(false);
       setPhotos([]);
       setFiles([]);
       setVersions([]);
@@ -207,6 +218,8 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
       }
       const d = detail.document;
       setDocRecord(d);
+      setShareUrl(d.is_shared && d.share_slug ? buildPublicShareUrl(d.share_slug) : null);
+      setCopiedLink(false);
       setPhotos(detail.photos);
       setFiles(detail.files);
       setVersions(detail.versions);
@@ -446,6 +459,59 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
     }
   };
 
+  const handleGenerateShareLink = async () => {
+    if (!profile) return;
+    setSaving(true);
+    setError(null);
+    try {
+      let currentDoc = docRecord;
+      if (!currentDoc) {
+        currentDoc = await persistDocument();
+        if (!currentDoc) {
+          setSaving(false);
+          return;
+        }
+      }
+      const res = await enableDocumentShareLink(currentDoc, profile.id);
+      setShareUrl(res.share_url);
+      setDocRecord((prev) =>
+        prev
+          ? { ...prev, share_code: res.share_code, share_slug: res.share_slug, is_shared: true }
+          : prev
+      );
+      try {
+        await navigator.clipboard.writeText(res.share_url);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2500);
+      } catch {
+        // clipboard permission optional
+      }
+      setInfoMsg('Enlace de solo lectura generado y listo para compartir con el cliente.');
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDisableShareLink = async () => {
+    if (!docRecord || !profile) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await disableDocumentShareLink(docRecord.id, docRecord.doc_number, profile.id);
+      setShareUrl(null);
+      setDocRecord((prev) => (prev ? { ...prev, is_shared: false } : prev));
+      setInfoMsg('Enlace compartido desactivado.');
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const selectedClient = clients.find((c) => c.id === clientId);
   const selectedProject = projects.find((p) => p.id === projectId);
   const quoteTotals = computeQuoteTotals(items, discountType, discountValue);
@@ -471,6 +537,14 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
               disabled={exporting || saving}
             >
               <Download size={15} /> {exporting ? 'Generando PDF...' : 'Exportar PDF'}
+            </button>
+            <button
+              type="button"
+              className="acj-btn acj-btn-secondary"
+              onClick={handleGenerateShareLink}
+              disabled={saving}
+            >
+              <Link2 size={15} /> {shareUrl ? 'Copiar enlace cliente' : 'Generar enlace'}
             </button>
             {docType === 'quote' &&
               status === 'approved' &&
@@ -528,6 +602,53 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {error && <div className="acj-alert acj-alert-error">{error}</div>}
           {infoMsg && <div className="acj-alert acj-alert-success">{infoMsg}</div>}
+          {shareUrl && (
+            <div
+              className="acj-alert acj-alert-info"
+              style={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <div style={{ minWidth: 200, flex: 1, wordBreak: 'break-all', fontSize: 12.5 }}>
+                <strong>Enlace de solo lectura para cliente:</strong>{' '}
+                <span>{shareUrl}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="acj-btn acj-btn-secondary acj-btn-sm"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(shareUrl);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2500);
+                  }}
+                >
+                  {copiedLink ? <Check size={13} /> : <Copy size={13} />}
+                  {copiedLink ? 'Copiado' : 'Copiar'}
+                </button>
+                <a
+                  href={shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="acj-btn acj-btn-secondary acj-btn-sm"
+                >
+                  <ExternalLink size={13} /> Abrir
+                </a>
+                <button
+                  type="button"
+                  className="acj-btn acj-btn-ghost acj-btn-sm"
+                  style={{ color: 'var(--acj-danger)' }}
+                  onClick={handleDisableShareLink}
+                  disabled={saving}
+                >
+                  Desactivar
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="acj-tabs">
             <button

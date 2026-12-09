@@ -3,13 +3,17 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
   BookOpen,
+  Check,
   ClipboardCheck,
+  Copy,
   Download,
   Edit3,
+  ExternalLink,
   FileCheck2,
   FileSpreadsheet,
   FileText,
   Search,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -20,6 +24,8 @@ import { fetchAllActiveClients } from '@/services/clientsService';
 import {
   convertQuoteToProject,
   deleteDocument,
+  disableDocumentShareLink,
+  enableDocumentShareLink,
   fetchDocumentDetail,
   fetchDocuments,
 } from '@/services/documentsService';
@@ -29,6 +35,7 @@ import { formatCurrencyARS, formatDateAR } from '@/utils/date';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Modal } from '@/components/ui/Modal';
 import { DocumentStatusBadge } from '@/components/ui/StatusBadge';
 import { DocumentEditorModal } from '@/components/documents/DocumentEditorModal';
 
@@ -52,6 +59,9 @@ export const DocumentationPage: React.FC = () => {
   const [newDocType, setNewDocType] = useState<DocumentType>('proposed_work');
   const [initialProjectId, setInitialProjectId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<DocumentRecord | null>(null);
+  const [shareModalDoc, setShareModalDoc] = useState<DocumentRecord | null>(null);
+  const [shareModalUrl, setShareModalUrl] = useState<string>('');
+  const [copiedShare, setCopiedShare] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -125,6 +135,29 @@ export const DocumentationPage: React.FC = () => {
         companySettings: settings,
         snapshotVersion: doc.status !== 'draft' ? latestSnap : null,
       });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleShareDoc = async (doc: DocumentRecord) => {
+    if (!profile) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await enableDocumentShareLink(doc, profile.id);
+      setShareModalDoc({ ...doc, is_shared: true, share_code: res.share_code, share_slug: res.share_slug });
+      setShareModalUrl(res.share_url);
+      try {
+        await navigator.clipboard.writeText(res.share_url);
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2500);
+      } catch {
+        setCopiedShare(false);
+      }
+      await loadAll();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -354,6 +387,15 @@ export const DocumentationPage: React.FC = () => {
                 <button
                   type="button"
                   className="acj-btn acj-btn-secondary acj-btn-sm"
+                  onClick={() => handleShareDoc(doc)}
+                  disabled={busy}
+                >
+                  <Share2 size={14} /> Compartir
+                </button>
+
+                <button
+                  type="button"
+                  className="acj-btn acj-btn-secondary acj-btn-sm"
                   onClick={() => handleQuickExport(doc)}
                   disabled={busy}
                 >
@@ -400,6 +442,89 @@ export const DocumentationPage: React.FC = () => {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <Modal
+        open={Boolean(shareModalDoc)}
+        title="Enlace compartido de solo lectura"
+        subtitle={shareModalDoc ? `${shareModalDoc.doc_number} — ${shareModalDoc.title}` : undefined}
+        onClose={() => setShareModalDoc(null)}
+        maxWidth={560}
+        footer={
+          <>
+            {shareModalDoc && (
+              <button
+                type="button"
+                className="acj-btn acj-btn-ghost"
+                style={{ color: 'var(--acj-danger)' }}
+                onClick={async () => {
+                  if (!profile) return;
+                  setBusy(true);
+                  try {
+                    await disableDocumentShareLink(
+                      shareModalDoc.id,
+                      shareModalDoc.doc_number,
+                      profile.id
+                    );
+                    setShareModalDoc(null);
+                    await loadAll();
+                  } catch (err) {
+                    setError((err as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                disabled={busy}
+              >
+                Desactivar enlace
+              </button>
+            )}
+            <button
+              type="button"
+              className="acj-btn acj-btn-secondary"
+              onClick={() => setShareModalDoc(null)}
+            >
+              Cerrar
+            </button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p style={{ fontSize: 13, color: 'var(--acj-graphite-muted)' }}>
+            El cliente puede consultar el documento y descargar su PDF desde este enlace, sin
+            posibilidad de edición ni acceso a la plataforma interna.
+          </p>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              className="acj-input"
+              style={{ flex: 1, minWidth: 220 }}
+              readOnly
+              value={shareModalUrl}
+              onClick={(e) => (e.target as HTMLInputElement).select()}
+            />
+            <button
+              type="button"
+              className="acj-btn acj-btn-primary acj-btn-sm"
+              onClick={async () => {
+                await navigator.clipboard.writeText(shareModalUrl);
+                setCopiedShare(true);
+                setTimeout(() => setCopiedShare(false), 2500);
+              }}
+            >
+              {copiedShare ? <Check size={14} /> : <Copy size={14} />}
+              {copiedShare ? 'Copiado' : 'Copiar'}
+            </button>
+            <a
+              href={shareModalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="acj-btn acj-btn-secondary acj-btn-sm"
+            >
+              <ExternalLink size={14} /> Abrir
+            </a>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

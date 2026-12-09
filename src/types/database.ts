@@ -320,6 +320,11 @@ export interface DocumentRecord {
   approved_at: string | null;
   approved_by: string | null;
   converted_project_id: string | null;
+  share_code: string | null;
+  share_slug: string | null;
+  is_shared: boolean;
+  shared_at: string | null;
+  shared_by: string | null;
   created_at: string;
   updated_at: string;
   created_by: string | null;

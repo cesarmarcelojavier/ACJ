@@ -10,7 +10,7 @@ import type {
   DocumentType,
   DocumentVersion,
 } from '@/types/database';
-import { DOCUMENT_TYPE_LABELS } from '@/config/constants';
+import { DOCUMENT_TYPE_LABELS, PUBLIC_SHARE_BASE_URL } from '@/config/constants';
 import { logActivity } from './activityService';
 import { createNotification } from './notificationsService';
 import { createProject } from './projectsService';
@@ -166,6 +166,8 @@ export async function saveDocument(
 
   if (!docId) {
     const docNumber = await generateDocumentNumber(input.doc_type);
+    const shareCode = generateShareCode5();
+    const shareSlug = buildShareSlug(input.title, shareCode);
     const { data, error } = await supabase
       .from('documents')
       .insert({
@@ -184,6 +186,8 @@ export async function saveDocument(
         conditions: input.conditions,
         observations: input.observations,
         payload: input.payload,
+        share_code: shareCode,
+        share_slug: shareSlug,
       })
       .select('*')
       .single();
@@ -479,4 +483,133 @@ export async function deleteDocument(id: string, docNumber: string, actorId: str
     entityId: id,
     summary: `Eliminó el documento ${docNumber}`,
   });
+}
+
+// ----------------------------------------------------------------------------
+// Read-only client sharing links
+// ----------------------------------------------------------------------------
+export function generateShareCode5(): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(5);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+export function slugifyDocTitle(title: string): string {
+  const normalized = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 70);
+  return normalized || 'documento';
+}
+
+export function buildShareSlug(title: string, shareCode: string): string {
+  return `${slugifyDocTitle(title)}-${shareCode}`;
+}
+
+export function buildPublicShareUrl(shareSlug: string): string {
+  return `${PUBLIC_SHARE_BASE_URL}/${shareSlug}`;
+}
+
+export async function enableDocumentShareLink(
+  doc: Pick<DocumentRecord, 'id' | 'title' | 'doc_number' | 'share_code' | 'share_slug'>,
+  actorId: string
+): Promise<{ share_code: string; share_slug: string; share_url: string }> {
+  const code = doc.share_code || generateShareCode5();
+  const slug = doc.share_slug || buildShareSlug(doc.title, code);
+
+  const { error } = await supabase
+    .from('documents')
+    .update({
+      share_code: code,
+      share_slug: slug,
+      is_shared: true,
+      shared_at: new Date().toISOString(),
+      shared_by: actorId,
+    })
+    .eq('id', doc.id);
+
+  if (error) throw new Error(error.message);
+
+  await logActivity({
+    actorId,
+    action: 'document_shared',
+    entityType: 'document',
+    entityId: doc.id,
+    summary: `Habilitó enlace de lectura para ${doc.doc_number}`,
+  });
+
+  return {
+    share_code: code,
+    share_slug: slug,
+    share_url: buildPublicShareUrl(slug),
+  };
+}
+
+export async function disableDocumentShareLink(
+  docId: string,
+  docNumber: string,
+  actorId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('documents')
+    .update({ is_shared: false })
+    .eq('id', docId);
+
+  if (error) throw new Error(error.message);
+
+  await logActivity({
+    actorId,
+    action: 'document_unshared',
+    entityType: 'document',
+    entityId: docId,
+    summary: `Desactivó enlace compartido de ${docNumber}`,
+  });
+}
+
+export interface SharedDocumentPublicData {
+  document: DocumentRecord;
+  client: {
+    business_name: string;
+    address: string | null;
+    city: string | null;
+    province: string | null;
+  } | null;
+  project: { name: string } | null;
+  items: DocumentItem[];
+  photos: DocumentPhoto[];
+  appearance: {
+    primary_color: string;
+    secondary_color: string;
+    accent_color: string;
+    font_family: string;
+    pdf_header_text: string | null;
+    pdf_footer_text: string | null;
+    logo_storage_path: string | null;
+  };
+  company: {
+    company_name: string;
+    legal_name: string | null;
+    cuit: string | null;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+    city: string | null;
+    province: string | null;
+    website: string | null;
+  };
+}
+
+export async function fetchSharedDocumentBySlug(
+  shareSlug: string
+): Promise<SharedDocumentPublicData | null> {
+  const { data, error } = await supabase.rpc('get_shared_document', {
+    p_share_slug: shareSlug,
+  });
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return data as SharedDocumentPublicData;
 }

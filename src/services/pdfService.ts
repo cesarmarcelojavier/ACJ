@@ -102,10 +102,11 @@ export async function exportDocumentToPdf(options: PdfExportOptions): Promise<vo
   const margin = 15;
   const contentWidth = pageWidth - margin * 2;
 
-  // Load custom logo from Storage or default ACJ logo from /acj-logo.jpg
-  const logoImage = appearance.logo_storage_path
+  // Load custom logo from Storage or fallback to default ACJ logo from /acj-logo.jpg
+  const storageLogo = appearance.logo_storage_path
     ? await fetchStorageImageAsDataUrl('company-assets', appearance.logo_storage_path)
-    : await fetchPublicLogoAsDataUrl();
+    : null;
+  const logoImage = storageLogo ?? (await fetchPublicLogoAsDataUrl());
 
   const drawHeaderAndFooter = (pageNum: number, totalPages: number) => {
     // Top bar accent

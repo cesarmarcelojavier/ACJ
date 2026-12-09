@@ -15,6 +15,7 @@ import { DocumentationPage } from '@/pages/DocumentationPage';
 import { NotificationsPage } from '@/pages/NotificationsPage';
 import { TeamPage } from '@/pages/TeamPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { SharedDocumentPage } from '@/pages/SharedDocumentPage';
 
 export const App: React.FC = () => {
   return (
@@ -23,6 +24,7 @@ export const App: React.FC = () => {
         <CompanyProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/:shareSlug" element={<SharedDocumentPage />} />
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route path="/" element={<DashboardPage />} />
