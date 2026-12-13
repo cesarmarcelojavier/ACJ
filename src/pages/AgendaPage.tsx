@@ -9,11 +9,14 @@ import {
   Clock,
   DollarSign,
   Edit3,
+  Mail,
   MapPin,
   PlayCircle,
   Plus,
+  Send,
   Trash2,
   User,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import type {
@@ -31,6 +34,7 @@ import {
   EVENT_TYPE_LABELS,
 } from '@/config/constants';
 import {
+  confirmWeeklyAgenda,
   createCalendarEvent,
   deleteCalendarEvent,
   fetchCalendarEvents,
@@ -108,6 +112,10 @@ export const AgendaPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CalendarEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirmAgendaOpen, setConfirmAgendaOpen] = useState(false);
+  const [confirmingAgenda, setConfirmingAgenda] = useState(false);
+  const [confirmAgendaError, setConfirmAgendaError] = useState<string | null>(null);
+  const [confirmAgendaSuccess, setConfirmAgendaSuccess] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     title: '',
@@ -130,8 +138,11 @@ export const AgendaPage: React.FC = () => {
 
   const anchorYear = Number(anchorDate.slice(0, 4));
   const anchorMonth0 = Number(anchorDate.slice(5, 7)) - 1;
+  const activeWeekDays = getWeekDates(anchorDate);
+  const weekStart = activeWeekDays[0];
+  const weekEnd = activeWeekDays[6];
   const visibleDays =
-    viewMode === 'week' ? getWeekDates(anchorDate) : getMonthMatrix(anchorYear, anchorMonth0);
+    viewMode === 'week' ? activeWeekDays : getMonthMatrix(anchorYear, anchorMonth0);
 
   const rangeFrom = visibleDays[0];
   const rangeTo = visibleDays[visibleDays.length - 1];
@@ -409,6 +420,29 @@ export const AgendaPage: React.FC = () => {
     }
   };
 
+  const handleConfirmWeeklyAgenda = async () => {
+    if (!profile) return;
+    setConfirmingAgenda(true);
+    setConfirmAgendaError(null);
+    setConfirmAgendaSuccess(null);
+    try {
+      const res = await confirmWeeklyAgenda({
+        weekStart,
+        weekEnd,
+        actorId: profile.id,
+      });
+      setConfirmAgendaOpen(false);
+      const targetText = res.recipients.length > 0 ? res.recipients.join(', ') : 'destinatarios configurados';
+      setConfirmAgendaSuccess(
+        `Agenda semanal confirmada (${formatDateAR(weekStart)} al ${formatDateAR(weekEnd)}). Correo enviado a ${targetText} con ${res.weeklyCount} trabajo(s) de la semana y ${res.unpaidCount} pendiente(s) de cobro.`
+      );
+    } catch (err) {
+      setConfirmAgendaError((err as Error).message);
+    } finally {
+      setConfirmingAgenda(false);
+    }
+  };
+
   const toggleParticipant = (uid: string) => {
     setForm((prev) => ({
       ...prev,
@@ -458,13 +492,25 @@ export const AgendaPage: React.FC = () => {
           </div>
 
           {isManager && (
-            <button
-              type="button"
-              className="acj-btn acj-btn-primary"
-              onClick={() => openCreateModal(todayISO)}
-            >
-              <Plus size={16} /> Nuevo evento
-            </button>
+            <>
+              <button
+                type="button"
+                className="acj-btn acj-btn-secondary"
+                onClick={() => {
+                  setConfirmAgendaError(null);
+                  setConfirmAgendaOpen(true);
+                }}
+              >
+                <Send size={15} /> Confirmar agenda
+              </button>
+              <button
+                type="button"
+                className="acj-btn acj-btn-primary"
+                onClick={() => openCreateModal(todayISO)}
+              >
+                <Plus size={16} /> Nuevo evento
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -639,6 +685,23 @@ export const AgendaPage: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {confirmAgendaSuccess && (
+        <div
+          className="acj-alert acj-alert-success"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+        >
+          <span>{confirmAgendaSuccess}</span>
+          <button
+            type="button"
+            className="acj-btn acj-btn-ghost acj-btn-sm"
+            onClick={() => setConfirmAgendaSuccess(null)}
+            aria-label="Cerrar aviso"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
@@ -1376,6 +1439,75 @@ export const AgendaPage: React.FC = () => {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <Modal
+        open={confirmAgendaOpen}
+        title="Confirmar agenda semanal"
+        subtitle={`Semana del ${formatDateAR(weekStart)} al ${formatDateAR(weekEnd)}`}
+        onClose={() => {
+          if (!confirmingAgenda) setConfirmAgendaOpen(false);
+        }}
+        maxWidth={500}
+        footer={
+          <>
+            <button
+              type="button"
+              className="acj-btn acj-btn-secondary"
+              onClick={() => setConfirmAgendaOpen(false)}
+              disabled={confirmingAgenda}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="acj-btn acj-btn-primary"
+              onClick={handleConfirmWeeklyAgenda}
+              disabled={confirmingAgenda}
+            >
+              <Mail size={15} />
+              {confirmingAgenda ? 'Enviando correo...' : 'Confirmar y enviar mail'}
+            </button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {confirmAgendaError && <div className="acj-alert acj-alert-error">{confirmAgendaError}</div>}
+
+          <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: 'var(--acj-graphite)' }}>
+            Al confirmar la agenda se enviará un único correo resumen con la planificación completa
+            de la semana seleccionada, evitando múltiples correos por cada ajuste individual.
+          </p>
+
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 8,
+              background: 'var(--acj-surface-subtle)',
+              border: '1px solid var(--acj-border)',
+              fontSize: 13,
+              lineHeight: 1.55,
+              color: 'var(--acj-graphite)',
+            }}
+          >
+            <div>
+              <strong>El correo incluirá:</strong>
+            </div>
+            <ul style={{ margin: '6px 0 0 0', paddingLeft: 18 }}>
+              <li>
+                Todos los trabajos de la semana del{' '}
+                <strong>
+                  {formatDateAR(weekStart)} al {formatDateAR(weekEnd)}
+                </strong>{' '}
+                con su estado actualizado.
+              </li>
+              <li>
+                Todos los trabajos finalizados <strong>aún no cobrados</strong> (sin importar la
+                fecha), hasta que cambien a estado <strong>Pagado</strong>.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

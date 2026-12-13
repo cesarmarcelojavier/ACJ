@@ -19,3 +19,6 @@ enable_confirmations = false
 
 [functions.admin-users]
 verify_jwt = false
+
+[functions.notify-agenda-update]
+verify_jwt = false

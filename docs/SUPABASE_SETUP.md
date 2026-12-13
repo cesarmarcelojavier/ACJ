@@ -45,15 +45,30 @@ Ejecutar el contenido de los tres archivos en orden exacto (`0001`, luego `0002`
 
 ---
 
-## 4. Desplegar la Edge Function `admin-users`
+## 4. Desplegar Edge Functions (`admin-users` y `notify-agenda-update`)
 
+### 4.1 `admin-users`
 La creación e invitación de usuarios adicionales desde el módulo **Equipo** se realiza en el servidor mediante la Edge Function `supabase/functions/admin-users/index.ts`, manteniendo `SUPABASE_SERVICE_ROLE_KEY` fuera del navegador.
 
 ```bash
 supabase functions deploy admin-users
 ```
 
-> Supabase inyecta automáticamente `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en el entorno de Edge Functions. Nunca copies `service_role` al `.env` del frontend.
+### 4.2 `notify-agenda-update` (Confirmación de agenda semanal por correo con Resend)
+Al presionar **Confirmar agenda** en el módulo **Agenda**, la aplicación invoca la Edge Function `supabase/functions/notify-agenda-update/index.ts`, que envía por **Resend** el detalle completo de todos los trabajos de la semana con su estado y todos los trabajos finalizados pendientes de cobro sin importar la fecha.
+
+Configurar los secrets en Supabase y desplegar la función:
+
+```bash
+supabase secrets set RESEND_API_KEY="re_tu_api_key"
+supabase secrets set AGENDA_NOTIFY_EMAILS="ml.safelink@gmail.com"
+supabase secrets set RESEND_FROM_EMAIL="ACJ Agenda <onboarding@resend.dev>"
+supabase secrets set APP_BASE_URL="https://plataformaacj.vercel.app"
+supabase functions deploy notify-agenda-update
+```
+
+> Cuando incorpores una segunda casilla destinataria y tengas un dominio verificado en Resend, actualizá `AGENDA_NOTIFY_EMAILS` separando las direcciones por coma (por ejemplo `"ml.safelink@gmail.com,otra@tudominio.com"`) y `RESEND_FROM_EMAIL` con un remitente de tu dominio verificado.
+> Supabase inyecta automáticamente `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en el entorno de Edge Functions. Nunca copies `service_role` ni `RESEND_API_KEY` al `.env` del frontend.
 
 ---
 

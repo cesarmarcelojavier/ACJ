@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   changes: string[];
 }
 
-export const APP_VERSION = '1.0';
+export const APP_VERSION = '1.1';
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.1',
+    date: '2026-12-13',
+    title: 'Confirmación de Agenda Semanal por correo (Resend)',
+    changes: [
+      'Botón "Confirmar agenda" en el módulo Agenda para enviar el resumen semanal por correo únicamente al confirmar la planificación.',
+      'Edge Function notify-agenda-update integrada con Resend que incluye todos los trabajos de la semana con su estado y los trabajos finalizados pendientes de cobro de cualquier fecha.',
+    ],
+  },
   {
     version: '1.0',
     date: '2026-12-13',

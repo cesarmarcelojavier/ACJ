@@ -1,8 +1,68 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { CalendarEvent, EventPaymentStatus } from '@/types/database';
-import { getTodayArgentinaISO } from '@/utils/date';
+import { formatDateAR, getTodayArgentinaISO } from '@/utils/date';
 import { logActivity } from './activityService';
 import { createNotification } from './notificationsService';
+
+export interface ConfirmWeeklyAgendaResult {
+  id: string | null;
+  recipients: string[];
+  weeklyCount: number;
+  unpaidCount: number;
+}
+
+export async function confirmWeeklyAgenda(params: {
+  weekStart: string;
+  weekEnd: string;
+  actorId: string;
+}): Promise<ConfirmWeeklyAgendaResult> {
+  const { data, error } = await supabase.functions.invoke('notify-agenda-update', {
+    body: {
+      action: 'confirm_weekly_agenda',
+      weekStart: params.weekStart,
+      weekEnd: params.weekEnd,
+    },
+  });
+
+  if (error) {
+    let detailedMsg = error.message;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const body = (await ctx.json()) as { error?: string };
+        if (body?.error) detailedMsg = body.error;
+      } catch {
+        // ignorar si la respuesta no es JSON
+      }
+    }
+    throw new Error(
+      detailedMsg === error.message
+        ? `No se pudo enviar la confirmación de agenda (${detailedMsg}). Verificá que la Edge Function "notify-agenda-update" y RESEND_API_KEY estén configuradas en Supabase.`
+        : detailedMsg
+    );
+  }
+
+  if (data && typeof data === 'object' && 'error' in data && data.error) {
+    throw new Error(String(data.error));
+  }
+
+  const result = (data ?? {}) as Partial<ConfirmWeeklyAgendaResult>;
+
+  await logActivity({
+    actorId: params.actorId,
+    action: 'agenda_confirmed',
+    entityType: 'event',
+    entityId: params.actorId,
+    summary: `Confirmó la agenda semanal del ${formatDateAR(params.weekStart)} al ${formatDateAR(params.weekEnd)}`,
+  });
+
+  return {
+    id: result.id ?? null,
+    recipients: Array.isArray(result.recipients) ? result.recipients : [],
+    weeklyCount: typeof result.weeklyCount === 'number' ? result.weeklyCount : 0,
+    unpaidCount: typeof result.unpaidCount === 'number' ? result.unpaidCount : 0,
+  };
+}
 
 export async function fetchCalendarEvents(filters?: {
   fromDate?: string;
