@@ -393,3 +393,31 @@ export interface ActivityLog {
   created_at: string;
   actor?: Pick<Profile, 'id' | 'full_name' | 'role'> | null;
 }
+
+export interface VaultEntry {
+  id: string;
+  site_name: string;
+  address: string | null;
+  channels_count: number | null;
+  serial_number: string | null;
+  installation_date: string | null;
+  qr_image_path: string | null;
+  pattern_image_path: string | null;
+  admin_user: string | null;
+  admin_password: string | null;
+  user1: string | null;
+  password1: string | null;
+  user2: string | null;
+  password2: string | null;
+  notes: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+  updated_by: string | null;
+}
+
+export type VaultEntryInput = Omit<
+  VaultEntry,
+  'id' | 'deleted_at' | 'created_at' | 'updated_at' | 'created_by' | 'updated_by'
+>;

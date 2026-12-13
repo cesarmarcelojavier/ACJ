@@ -16,6 +16,7 @@ import { NotificationsPage } from '@/pages/NotificationsPage';
 import { TeamPage } from '@/pages/TeamPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { SharedDocumentPage } from '@/pages/SharedDocumentPage';
+import { VaultPage } from '@/pages/VaultPage';
 
 export const App: React.FC = () => {
   return (
@@ -34,6 +35,7 @@ export const App: React.FC = () => {
                 <Route path="/proyectos" element={<ProjectsPage />} />
                 <Route path="/proyectos/:id" element={<ProjectDetailPage />} />
                 <Route path="/documentacion" element={<DocumentationPage />} />
+                <Route path="/boveda" element={<VaultPage />} />
                 <Route path="/notificaciones" element={<NotificationsPage />} />
                 <Route path="/equipo" element={<TeamPage />} />
                 <Route path="/configuracion" element={<SettingsPage />} />

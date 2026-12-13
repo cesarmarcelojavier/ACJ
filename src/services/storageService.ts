@@ -5,7 +5,8 @@ export type PrivateBucket =
   | 'company-assets'
   | 'project-files'
   | 'task-files'
-  | 'document-files';
+  | 'document-files'
+  | 'vault-files';
 
 export async function uploadPrivateFile(
   bucket: PrivateBucket,
