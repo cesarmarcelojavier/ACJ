@@ -48,6 +48,15 @@ export function addDaysISO(baseISO: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+export function diffDaysISO(laterISO: string, earlierISO: string): number {
+  const [y1, m1, d1] = laterISO.slice(0, 10).split('-').map(Number);
+  const [y2, m2, d2] = earlierISO.slice(0, 10).split('-').map(Number);
+  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 0;
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.max(0, Math.round((t1 - t2) / 86400000));
+}
+
 export function getMonthMatrix(year: number, monthIndex0: number): string[] {
   const first = new Date(Date.UTC(year, monthIndex0, 1));
   const firstDayOfWeek = (first.getUTCDay() + 6) % 7; // Monday = 0

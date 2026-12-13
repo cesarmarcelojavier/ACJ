@@ -87,10 +87,13 @@ export const DashboardPage: React.FC = () => {
   const dueSoonTasks = openTasks.filter(
     (t) => t.due_date && t.due_date >= todayISO && t.due_date <= soonISO
   );
+  const activeEventStatuses = new Set(['scheduled', 'rescheduled', 'in_progress']);
   const todayEvents = events.filter(
-    (e) => e.event_date === todayISO && e.status === 'scheduled'
+    (e) => e.event_date === todayISO && activeEventStatuses.has(e.status)
   );
-  const upcomingEvents = events.filter((e) => e.status === 'scheduled').slice(0, 6);
+  const upcomingEvents = events
+    .filter((e) => activeEventStatuses.has(e.status))
+    .slice(0, 6);
 
   return (
     <div className="acj-page">

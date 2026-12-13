@@ -50,10 +50,30 @@ export const PriorityBadge: React.FC<{ priority: PriorityLevel }> = ({ priority 
 export const EventStatusBadge: React.FC<{ status: EventStatus }> = ({ status }) => {
   const map: Record<EventStatus, string> = {
     scheduled: 'acj-badge-primary',
+    rescheduled: 'acj-badge-sand',
+    in_progress: 'acj-badge-warning',
     completed: 'acj-badge-success',
     cancelled: 'acj-badge-danger',
   };
   return <span className={`acj-badge ${map[status]}`}>{EVENT_STATUS_LABELS[status]}</span>;
+};
+
+export const EventPaymentBadge: React.FC<{
+  status: EventStatus;
+  paymentStatus?: 'pending' | 'paid';
+  overdueDays?: number;
+}> = ({ status, paymentStatus = 'pending', overdueDays = 0 }) => {
+  if (status !== 'completed') return null;
+  if (paymentStatus === 'paid') {
+    return <span className="acj-badge acj-badge-success">Pagado</span>;
+  }
+  return (
+    <span className={`acj-badge ${overdueDays > 0 ? 'acj-badge-danger' : 'acj-badge-warning'}`}>
+      {overdueDays > 0
+        ? `Sin cobrar · ${overdueDays} día${overdueDays === 1 ? '' : 's'} de atraso`
+        : 'Pendiente de cobro'}
+    </span>
+  );
 };
 
 export const DocumentStatusBadge: React.FC<{ status: DocumentStatus }> = ({ status }) => {

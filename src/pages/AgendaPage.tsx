@@ -1,17 +1,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  CalendarClock,
   CalendarDays,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  DollarSign,
   Edit3,
   MapPin,
+  PlayCircle,
   Plus,
   Trash2,
   User,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import type { CalendarEvent, Client, EventStatus, EventType, Profile, Project } from '@/types/database';
+import type {
+  CalendarEvent,
+  Client,
+  EventPaymentStatus,
+  EventStatus,
+  EventType,
+  Profile,
+  Project,
+} from '@/types/database';
 import {
   EVENT_STATUS_LABELS,
   EVENT_TYPE_COLORS,
@@ -21,6 +34,11 @@ import {
   createCalendarEvent,
   deleteCalendarEvent,
   fetchCalendarEvents,
+  fetchUnpaidCompletedEvents,
+  finalizeCalendarEvent,
+  markEventInProgress,
+  markEventPaymentPaid,
+  rescheduleCalendarEvent,
   updateCalendarEvent,
 } from '@/services/agendaService';
 import { fetchAllActiveClients } from '@/services/clientsService';
@@ -28,6 +46,7 @@ import { fetchProjects } from '@/services/projectsService';
 import { fetchActiveTeamOptions } from '@/services/teamService';
 import {
   addDaysISO,
+  diffDaysISO,
   formatDateAR,
   formatTimeShort,
   getMonthMatrix,
@@ -37,7 +56,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Modal } from '@/components/ui/Modal';
-import { EventStatusBadge } from '@/components/ui/StatusBadge';
+import { EventPaymentBadge, EventStatusBadge } from '@/components/ui/StatusBadge';
 import styles from './AgendaPage.module.css';
 
 const WEEKDAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -71,9 +90,18 @@ export const AgendaPage: React.FC = () => {
 
   const [filterResponsible, setFilterResponsible] = useState('');
   const [filterClient, setFilterClient] = useState('');
+  const [unpaidEvents, setUnpaidEvents] = useState<CalendarEvent[]>([]);
+  const [showUnpaidPanel, setShowUnpaidPanel] = useState(false);
 
   // Modals
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const [detailActionMode, setDetailActionMode] = useState<'none' | 'reschedule' | 'finalize'>('none');
+  const [rescheduleForm, setRescheduleForm] = useState({
+    newDate: todayISO,
+    startTime: '09:00',
+    endTime: '10:30',
+    note: '',
+  });
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -95,6 +123,8 @@ export const AgendaPage: React.FC = () => {
     location: '',
     notes: '',
     status: 'scheduled' as EventStatus,
+    payment_status: 'pending' as EventPaymentStatus,
+    finished_date: todayISO,
     reminder_minutes: 60,
   });
 
@@ -110,10 +140,14 @@ export const AgendaPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [evData, clientOpts, projData, teamOpts] = await Promise.all([
+      const [evData, unpaidData, clientOpts, projData, teamOpts] = await Promise.all([
         fetchCalendarEvents({
           fromDate: rangeFrom,
           toDate: rangeTo,
+          clientId: filterClient || undefined,
+          responsibleId: filterResponsible || undefined,
+        }),
+        fetchUnpaidCompletedEvents({
           clientId: filterClient || undefined,
           responsibleId: filterResponsible || undefined,
         }),
@@ -122,9 +156,11 @@ export const AgendaPage: React.FC = () => {
         fetchActiveTeamOptions(),
       ]);
       setEvents(evData);
+      setUnpaidEvents(unpaidData);
       setClients(clientOpts);
       setProjects(projData);
       setTeam(teamOpts);
+      setSelectedEvent((prev) => (prev ? evData.find((e) => e.id === prev.id) ?? null : null));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -145,6 +181,27 @@ export const AgendaPage: React.FC = () => {
     }
   };
 
+  const openEventDetail = (ev: CalendarEvent) => {
+    setDetailActionMode('none');
+    setRescheduleForm({
+      newDate: ev.event_date,
+      startTime: formatTimeShort(ev.start_time),
+      endTime: formatTimeShort(ev.end_time),
+      note: '',
+    });
+    setSelectedEvent(ev);
+  };
+
+  const canModifyEvent = (ev: CalendarEvent): boolean =>
+    isManager ||
+    ev.responsible_user_id === profile?.id ||
+    Boolean(ev.members?.some((m) => m.user_id === profile?.id));
+
+  const getEventOverdueDays = (ev: CalendarEvent): number => {
+    if (ev.status !== 'completed' || ev.payment_status === 'paid') return 0;
+    return diffDaysISO(todayISO, ev.finished_date || ev.event_date);
+  };
+
   const openCreateModal = (defaultDate?: string) => {
     setFormError(null);
     setEditingId(null);
@@ -162,6 +219,8 @@ export const AgendaPage: React.FC = () => {
       location: '',
       notes: '',
       status: 'scheduled',
+      payment_status: 'pending',
+      finished_date: todayISO,
       reminder_minutes: 60,
     });
     setEditorOpen(true);
@@ -185,6 +244,8 @@ export const AgendaPage: React.FC = () => {
       location: ev.location || '',
       notes: ev.notes || '',
       status: ev.status,
+      payment_status: ev.payment_status ?? 'pending',
+      finished_date: ev.finished_date || ev.event_date || todayISO,
       reminder_minutes: ev.reminder_minutes ?? 60,
     });
     setEditorOpen(true);
@@ -214,6 +275,8 @@ export const AgendaPage: React.FC = () => {
 
     setSaving(true);
     try {
+      const isCompleted = form.status === 'completed';
+      const isPaid = isCompleted && form.payment_status === 'paid';
       const payload = {
         title: form.title.trim(),
         description: form.description.trim() || null,
@@ -227,6 +290,10 @@ export const AgendaPage: React.FC = () => {
         location: form.location.trim() || null,
         notes: form.notes.trim() || null,
         status: form.status,
+        finished_date: isCompleted ? form.finished_date || todayISO : null,
+        payment_status: isCompleted ? form.payment_status : ('pending' as EventPaymentStatus),
+        paid_at: isPaid ? new Date().toISOString() : null,
+        paid_by: isPaid ? profile.id : null,
         reminder_minutes: form.reminder_minutes,
       };
 
@@ -236,9 +303,92 @@ export const AgendaPage: React.FC = () => {
         await createCalendarEvent(payload, form.member_ids, profile.id);
       }
       setEditorOpen(false);
+      if (form.status === 'rescheduled') {
+        setAnchorDate(form.event_date);
+      }
       await loadAgenda();
     } catch (err) {
       setFormError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEvent || !profile) return;
+    if (!rescheduleForm.newDate || !rescheduleForm.startTime || !rescheduleForm.endTime) {
+      setError('Completá la nueva fecha y horarios para reprogramar.');
+      return;
+    }
+    if (rescheduleForm.endTime <= rescheduleForm.startTime) {
+      setError('La hora de finalización debe ser posterior a la hora de inicio.');
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      await rescheduleCalendarEvent(
+        selectedEvent,
+        {
+          newDate: rescheduleForm.newDate,
+          startTime: rescheduleForm.startTime,
+          endTime: rescheduleForm.endTime,
+          note: rescheduleForm.note,
+        },
+        profile.id
+      );
+      setDetailActionMode('none');
+      setSelectedEvent(null);
+      // Lleva automáticamente a la nueva fecha en la agenda
+      setAnchorDate(rescheduleForm.newDate);
+      await loadAgenda();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMarkInProgress = async (ev: CalendarEvent) => {
+    if (!profile) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await markEventInProgress(ev, profile.id);
+      await loadAgenda();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleFinalize = async (ev: CalendarEvent, isPaid: boolean) => {
+    if (!profile) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await finalizeCalendarEvent(ev, isPaid, profile.id);
+      setDetailActionMode('none');
+      await loadAgenda();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMarkPaid = async (ev: CalendarEvent) => {
+    if (!profile) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await markEventPaymentPaid(ev, profile.id);
+      await loadAgenda();
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setSaving(false);
     }
@@ -376,25 +526,121 @@ export const AgendaPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Referencia de colores por tipo */}
-      <div className={styles.legend}>
-        {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((type) => {
-          const color = EVENT_TYPE_COLORS[type];
-          return (
-            <span
-              key={type}
-              className={styles.legendChip}
-              style={{
-                background: color.bg,
-                color: color.text,
-                borderColor: color.border,
-              }}
-            >
-              {EVENT_TYPE_LABELS[type]}
-            </span>
-          );
-        })}
+      {/* Referencia de colores por tipo y acceso a cobros pendientes */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div className={styles.legend}>
+          {(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((type) => {
+            const color = EVENT_TYPE_COLORS[type];
+            return (
+              <span
+                key={type}
+                className={styles.legendChip}
+                style={{
+                  background: color.bg,
+                  color: color.text,
+                  borderColor: color.border,
+                }}
+              >
+                {EVENT_TYPE_LABELS[type]}
+              </span>
+            );
+          })}
+        </div>
+
+        {unpaidEvents.length > 0 && (
+          <button
+            type="button"
+            className="acj-btn acj-btn-secondary acj-btn-sm"
+            style={{ borderColor: '#d9a4a4', color: 'var(--acj-danger)' }}
+            onClick={() => setShowUnpaidPanel((v) => !v)}
+          >
+            <AlertCircle size={14} />
+            Trabajos finalizados sin cobrar ({unpaidEvents.length})
+          </button>
+        )}
       </div>
+
+      {showUnpaidPanel && unpaidEvents.length > 0 && (
+        <div className="acj-card acj-card-padded" style={{ borderLeft: '4px solid var(--acj-danger)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <div>
+              <strong style={{ fontSize: 14.5 }}>Seguimiento de cobros pendientes</strong>
+              <p className="acj-help-text">
+                Los días de atraso siguen sumando hasta marcar el trabajo como Pagado.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="acj-btn acj-btn-ghost acj-btn-sm"
+              onClick={() => setShowUnpaidPanel(false)}
+            >
+              Ocultar
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {unpaidEvents.map((ev) => {
+              const overdue = getEventOverdueDays(ev);
+              return (
+                <div
+                  key={ev.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--acj-surface-subtle)',
+                    border: '1px solid var(--acj-border)',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong>{ev.title}</strong>
+                      <EventPaymentBadge
+                        status={ev.status}
+                        paymentStatus={ev.payment_status}
+                        overdueDays={overdue}
+                      />
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--acj-graphite-muted)', marginTop: 2 }}>
+                      Finalizado: {formatDateAR(ev.finished_date || ev.event_date)}
+                      {ev.client ? ` · ${ev.client.business_name}` : ''}
+                      {ev.responsible_user ? ` · ${ev.responsible_user.full_name}` : ''}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="acj-btn acj-btn-secondary acj-btn-sm"
+                      onClick={() => {
+                        setAnchorDate(ev.event_date);
+                        openEventDetail(ev);
+                      }}
+                    >
+                      Ver detalle
+                    </button>
+                    {canModifyEvent(ev) && (
+                      <button
+                        type="button"
+                        className="acj-btn acj-btn-primary acj-btn-sm"
+                        style={{ background: 'var(--acj-success)' }}
+                        onClick={() => handleMarkPaid(ev)}
+                        disabled={saving}
+                      >
+                        <DollarSign size={14} /> Marcar Pagado
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {error && <div className="acj-alert acj-alert-error">{error}</div>}
 
@@ -433,6 +679,7 @@ export const AgendaPage: React.FC = () => {
                   ) : (
                     dayEvents.map((ev) => {
                       const c = EVENT_TYPE_COLORS[ev.event_type];
+                      const overdue = getEventOverdueDays(ev);
                       return (
                         <button
                           key={ev.id}
@@ -444,7 +691,7 @@ export const AgendaPage: React.FC = () => {
                             color: c.text,
                             opacity: ev.status === 'cancelled' ? 0.6 : 1,
                           }}
-                          onClick={() => setSelectedEvent(ev)}
+                          onClick={() => openEventDetail(ev)}
                         >
                           <div className={styles.eventTime}>
                             {formatTimeShort(ev.start_time)} – {formatTimeShort(ev.end_time)}
@@ -455,6 +702,30 @@ export const AgendaPage: React.FC = () => {
                           )}
                           <div className={styles.eventSub}>
                             {ev.responsible_user?.full_name}
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                            <span style={{ fontSize: 10, fontWeight: 700 }}>
+                              {EVENT_STATUS_LABELS[ev.status]}
+                            </span>
+                            {ev.status === 'completed' && (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color:
+                                    ev.payment_status === 'paid'
+                                      ? 'var(--acj-success)'
+                                      : 'var(--acj-danger)',
+                                }}
+                              >
+                                ·{' '}
+                                {ev.payment_status === 'paid'
+                                  ? 'Pagado'
+                                  : overdue > 0
+                                  ? `Sin cobrar (${overdue}d atraso)`
+                                  : 'Sin cobrar'}
+                              </span>
+                            )}
                           </div>
                         </button>
                       );
@@ -503,15 +774,19 @@ export const AgendaPage: React.FC = () => {
                     <div className={styles.monthEvents}>
                       {dayEvents.slice(0, 3).map((ev) => {
                         const c = EVENT_TYPE_COLORS[ev.event_type];
+                        const overdue = getEventOverdueDays(ev);
                         return (
                           <button
                             key={ev.id}
                             type="button"
                             className={styles.monthPill}
                             style={{ background: c.bg, color: c.text, borderLeft: `2px solid ${c.border}` }}
-                            onClick={() => setSelectedEvent(ev)}
+                            onClick={() => openEventDetail(ev)}
                           >
                             {formatTimeShort(ev.start_time)} {ev.title}
+                            {ev.status === 'completed' && ev.payment_status !== 'paid'
+                              ? ` (${overdue > 0 ? `${overdue}d` : '$'})`
+                              : ''}
                           </button>
                         );
                       })}
@@ -535,8 +810,8 @@ export const AgendaPage: React.FC = () => {
                   key={ev.id}
                   type="button"
                   className="acj-card acj-card-padded"
-                  style={{ textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                  onClick={() => setSelectedEvent(ev)}
+                  style={{ textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                  onClick={() => openEventDetail(ev)}
                 >
                   <div>
                     <div style={{ fontWeight: 600 }}>{ev.title}</div>
@@ -545,7 +820,14 @@ export const AgendaPage: React.FC = () => {
                       {formatTimeShort(ev.end_time)}
                     </div>
                   </div>
-                  <EventStatusBadge status={ev.status} />
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                    <EventStatusBadge status={ev.status} />
+                    <EventPaymentBadge
+                      status={ev.status}
+                      paymentStatus={ev.payment_status}
+                      overdueDays={getEventOverdueDays(ev)}
+                    />
+                  </div>
                 </button>
               ))
             )}
@@ -558,11 +840,14 @@ export const AgendaPage: React.FC = () => {
         open={Boolean(selectedEvent)}
         title={selectedEvent?.title || ''}
         subtitle={selectedEvent ? EVENT_TYPE_LABELS[selectedEvent.event_type] : undefined}
-        onClose={() => setSelectedEvent(null)}
+        onClose={() => {
+          setSelectedEvent(null);
+          setDetailActionMode('none');
+        }}
         footer={
           selectedEvent && (
             <>
-              {(isManager || selectedEvent.responsible_user_id === profile?.id) && (
+              {canModifyEvent(selectedEvent) && (
                 <button
                   type="button"
                   className="acj-btn acj-btn-secondary"
@@ -585,9 +870,14 @@ export const AgendaPage: React.FC = () => {
         }
       >
         {selectedEvent && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <EventStatusBadge status={selectedEvent.status} />
+              <EventPaymentBadge
+                status={selectedEvent.status}
+                paymentStatus={selectedEvent.payment_status}
+                overdueDays={getEventOverdueDays(selectedEvent)}
+              />
               <span style={{ fontSize: 13, color: 'var(--acj-graphite-muted)' }}>
                 <CalendarDays size={14} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
                 {formatDateAR(selectedEvent.event_date)}
@@ -597,6 +887,210 @@ export const AgendaPage: React.FC = () => {
                 {formatTimeShort(selectedEvent.start_time)} – {formatTimeShort(selectedEvent.end_time)}
               </span>
             </div>
+
+            {selectedEvent.rescheduled_from_date && (
+              <div style={{ fontSize: 12, color: 'var(--acj-graphite-muted)' }}>
+                Reprogramado desde el {formatDateAR(selectedEvent.rescheduled_from_date)}.
+              </div>
+            )}
+
+            {/* Acciones rápidas de estado y cobro */}
+            {canModifyEvent(selectedEvent) && (
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 8,
+                  background: 'var(--acj-surface-subtle)',
+                  border: '1px solid var(--acj-border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--acj-graphite-muted)' }}>
+                    Cambiar estado:
+                  </span>
+                  <button
+                    type="button"
+                    className="acj-btn acj-btn-secondary acj-btn-sm"
+                    onClick={() =>
+                      setDetailActionMode((m) => (m === 'reschedule' ? 'none' : 'reschedule'))
+                    }
+                    disabled={saving}
+                  >
+                    <CalendarClock size={14} /> Reprogramar
+                  </button>
+                  {selectedEvent.status !== 'in_progress' && (
+                    <button
+                      type="button"
+                      className="acj-btn acj-btn-secondary acj-btn-sm"
+                      onClick={() => handleMarkInProgress(selectedEvent)}
+                      disabled={saving}
+                    >
+                      <PlayCircle size={14} /> En curso
+                    </button>
+                  )}
+                  {selectedEvent.status !== 'completed' && (
+                    <button
+                      type="button"
+                      className="acj-btn acj-btn-primary acj-btn-sm"
+                      onClick={() =>
+                        setDetailActionMode((m) => (m === 'finalize' ? 'none' : 'finalize'))
+                      }
+                      disabled={saving}
+                    >
+                      <CheckCircle2 size={14} /> Finalizado
+                    </button>
+                  )}
+                  {selectedEvent.status === 'completed' &&
+                    selectedEvent.payment_status !== 'paid' && (
+                      <button
+                        type="button"
+                        className="acj-btn acj-btn-primary acj-btn-sm"
+                        style={{ background: 'var(--acj-success)' }}
+                        onClick={() => handleMarkPaid(selectedEvent)}
+                        disabled={saving}
+                      >
+                        <DollarSign size={14} /> Marcar como Pagado
+                      </button>
+                    )}
+                </div>
+
+                {detailActionMode === 'reschedule' && (
+                  <form
+                    onSubmit={handleConfirmReschedule}
+                    className="acj-form-grid"
+                    style={{
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--acj-border)',
+                    }}
+                  >
+                    <div className="acj-field">
+                      <label className="acj-label">Nueva fecha *</label>
+                      <input
+                        type="date"
+                        className="acj-input"
+                        value={rescheduleForm.newDate}
+                        onChange={(e) =>
+                          setRescheduleForm({ ...rescheduleForm, newDate: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div className="acj-field">
+                        <label className="acj-label">Inicio *</label>
+                        <input
+                          type="time"
+                          className="acj-input"
+                          value={rescheduleForm.startTime}
+                          onChange={(e) =>
+                            setRescheduleForm({ ...rescheduleForm, startTime: e.target.value })
+                          }
+                          required
+                        />
+                      </div>
+                      <div className="acj-field">
+                        <label className="acj-label">Fin *</label>
+                        <input
+                          type="time"
+                          className="acj-input"
+                          value={rescheduleForm.endTime}
+                          onChange={(e) =>
+                            setRescheduleForm({ ...rescheduleForm, endTime: e.target.value })
+                          }
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="acj-field acj-form-full">
+                      <label className="acj-label">Motivo / observación (opcional)</label>
+                      <input
+                        type="text"
+                        className="acj-input"
+                        placeholder="Ej.: Cliente solicitó pasar al martes por lluvia"
+                        value={rescheduleForm.note}
+                        onChange={(e) =>
+                          setRescheduleForm({ ...rescheduleForm, note: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="acj-form-full" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="acj-btn acj-btn-ghost acj-btn-sm"
+                        onClick={() => setDetailActionMode('none')}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="acj-btn acj-btn-primary acj-btn-sm"
+                        disabled={saving}
+                      >
+                        {saving ? 'Reprogramando...' : 'Confirmar e ir a la fecha'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {detailActionMode === 'finalize' && (
+                  <div
+                    style={{
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--acj-border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13 }}>
+                      Confirmación de cierre: ¿El trabajo se cobró?
+                    </strong>
+                    <p className="acj-help-text">
+                      Si queda pendiente de cobro, el sistema seguirá sumando días de atraso hasta
+                      que se marque como Pagado.
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="acj-btn acj-btn-primary acj-btn-sm"
+                        style={{ background: 'var(--acj-success)' }}
+                        onClick={() => handleFinalize(selectedEvent, true)}
+                        disabled={saving}
+                      >
+                        <DollarSign size={14} /> Sí, Finalizado y Pagado
+                      </button>
+                      <button
+                        type="button"
+                        className="acj-btn acj-btn-secondary acj-btn-sm"
+                        onClick={() => handleFinalize(selectedEvent, false)}
+                        disabled={saving}
+                      >
+                        No, dejar Pendiente de cobro
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedEvent.status === 'completed' && selectedEvent.payment_status !== 'paid' && (
+              <div className="acj-alert acj-alert-error" style={{ alignItems: 'center' }}>
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>
+                  Trabajo finalizado el{' '}
+                  <strong>{formatDateAR(selectedEvent.finished_date || selectedEvent.event_date)}</strong>{' '}
+                  aún sin cobrar (
+                  <strong>
+                    {getEventOverdueDays(selectedEvent)} día
+                    {getEventOverdueDays(selectedEvent) === 1 ? '' : 's'} de atraso
+                  </strong>
+                  ).
+                </span>
+              </div>
+            )}
 
             {selectedEvent.description && (
               <p style={{ whiteSpace: 'pre-wrap' }}>{selectedEvent.description}</p>
@@ -698,6 +1192,34 @@ export const AgendaPage: React.FC = () => {
               ))}
             </select>
           </div>
+
+          {form.status === 'completed' && (
+            <>
+              <div className="acj-field">
+                <label className="acj-label">¿El trabajo se cobró? *</label>
+                <select
+                  className="acj-select"
+                  value={form.payment_status}
+                  onChange={(e) =>
+                    setForm({ ...form, payment_status: e.target.value as EventPaymentStatus })
+                  }
+                >
+                  <option value="pending">Pendiente de cobro (suma días de atraso)</option>
+                  <option value="paid">Pagado</option>
+                </select>
+              </div>
+
+              <div className="acj-field">
+                <label className="acj-label">Fecha de finalización</label>
+                <input
+                  type="date"
+                  className="acj-input"
+                  value={form.finished_date}
+                  onChange={(e) => setForm({ ...form, finished_date: e.target.value })}
+                />
+              </div>
+            </>
+          )}
 
           <div className="acj-field">
             <label className="acj-label">Fecha *</label>

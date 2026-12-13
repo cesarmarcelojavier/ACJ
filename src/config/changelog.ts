@@ -1,0 +1,25 @@
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  changes: string[];
+}
+
+export const APP_VERSION = '1.0';
+
+export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.0',
+    date: '2026-12-13',
+    title: 'Lanzamiento integral de la plataforma ACJ',
+    changes: [
+      'Identidad institucional ACJ, panel de resumen en Dashboard y navegación responsive (escritorio, móvil y PWA).',
+      'Módulo de Clientes con fichas completas, sucursales/ubicaciones múltiples e historial unificado.',
+      'Módulo de Agenda semanal y mensual (zona horaria Argentina), estados (Programado, En curso, Reprogramado, Finalizado, Cancelado) y seguimiento de cobro con días de atraso.',
+      'Módulo de Proyectos y Tareas con vistas Kanban, listado y resumen, comentarios, adjuntos y cálculo automático de avance.',
+      'Módulo de Documentación (Trabajo propuesto, Presupuesto, Reporte de trabajo e Instructivos) con diseño editorial corporativo, paginación inteligente, exportación PDF y enlaces compartibles de solo lectura.',
+      'Módulo Bóveda Segura con resguardo de accesos, credenciales y patrón de desbloqueo interactivo 3×3 con animación de reproducción.',
+      'Centro de Notificaciones, gestión de Equipo y roles (Administrador, Coordinador, Técnico) y Configuración de empresa, apariencia y seguridad.',
+    ],
+  },
+];

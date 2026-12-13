@@ -48,7 +48,9 @@ export const PRIORITY_LABELS: Record<PriorityLevel, string> = {
 
 export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
   scheduled: 'Programado',
-  completed: 'Realizado',
+  rescheduled: 'Reprogramado',
+  in_progress: 'En curso',
+  completed: 'Finalizado',
   cancelled: 'Cancelado',
 };
 

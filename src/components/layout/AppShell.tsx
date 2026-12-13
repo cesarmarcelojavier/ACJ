@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarDays,
   FileText,
+  Info,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -18,8 +19,10 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useCompany } from '@/contexts/CompanyContext';
 import { ROLE_LABELS } from '@/config/constants';
+import { APP_VERSION, CHANGELOG_ENTRIES } from '@/config/changelog';
 import { fetchUnreadCount } from '@/services/notificationsService';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { Modal } from '@/components/ui/Modal';
 import styles from './AppShell.module.css';
 
 interface NavItem {
@@ -36,6 +39,7 @@ export const AppShell: React.FC = () => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -139,6 +143,21 @@ export const AppShell: React.FC = () => {
             aria-label="Cerrar sesión"
           >
             <LogOut size={15} />
+          </button>
+        </div>
+
+        <div className={styles.versionRow}>
+          <button
+            type="button"
+            className={styles.versionBtn}
+            onClick={() => setChangelogOpen(true)}
+            title="Ver novedades y mejoras del sistema"
+          >
+            <span className={styles.versionLabel}>
+              <Info size={13} />
+              <span>Versión {APP_VERSION}</span>
+            </span>
+            <span className={styles.versionTag}>Novedades</span>
           </button>
         </div>
       </div>
@@ -252,6 +271,42 @@ export const AppShell: React.FC = () => {
           </NavLink>
         </nav>
       </div>
+
+      <Modal
+        open={changelogOpen}
+        title="Historial de versiones"
+        subtitle={`Plataforma ACJ · Versión actual ${APP_VERSION}`}
+        onClose={() => setChangelogOpen(false)}
+        maxWidth={560}
+        footer={
+          <button
+            type="button"
+            className="acj-btn acj-btn-primary acj-btn-sm"
+            onClick={() => setChangelogOpen(false)}
+          >
+            Cerrar
+          </button>
+        }
+      >
+        <div className={styles.changelogList}>
+          {CHANGELOG_ENTRIES.map((entry) => (
+            <section key={entry.version} className={styles.changelogEntry}>
+              <div className={styles.changelogHeader}>
+                <span className={styles.changelogVersionBadge}>
+                  Versión {entry.version}
+                </span>
+                <span className={styles.changelogDate}>{entry.date}</span>
+              </div>
+              <h4 className={styles.changelogTitle}>{entry.title}</h4>
+              <ul className={styles.changelogItems}>
+                {entry.changes.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 };

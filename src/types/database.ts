@@ -9,7 +9,13 @@ export type ProjectStatus =
   | 'suspended';
 export type TaskStatus = 'pending' | 'in_progress' | 'in_review' | 'completed' | 'cancelled';
 export type PriorityLevel = 'low' | 'normal' | 'high' | 'urgent';
-export type EventStatus = 'scheduled' | 'completed' | 'cancelled';
+export type EventStatus =
+  | 'scheduled'
+  | 'rescheduled'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled';
+export type EventPaymentStatus = 'pending' | 'paid';
 export type EventType =
   | 'visit'
   | 'maintenance'
@@ -219,6 +225,11 @@ export interface CalendarEvent {
   location: string | null;
   notes: string | null;
   status: EventStatus;
+  finished_date?: string | null;
+  payment_status?: EventPaymentStatus;
+  paid_at?: string | null;
+  paid_by?: string | null;
+  rescheduled_from_date?: string | null;
   reminder_minutes: number | null;
   created_at: string;
   updated_at: string;
