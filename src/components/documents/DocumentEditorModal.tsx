@@ -474,13 +474,10 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
     setSaving(true);
     setError(null);
     try {
-      let currentDoc = docRecord;
+      const currentDoc = await persistDocument();
       if (!currentDoc) {
-        currentDoc = await persistDocument();
-        if (!currentDoc) {
-          setSaving(false);
-          return;
-        }
+        setSaving(false);
+        return;
       }
       const res = await enableDocumentShareLink(currentDoc, profile.id);
       setShareUrl(res.share_url);
@@ -753,7 +750,10 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                 <button
                   type="button"
                   className="acj-btn acj-btn-secondary acj-btn-sm"
+                  disabled={saving}
                   onClick={async () => {
+                    const saved = await persistDocument();
+                    if (!saved) return;
                     await navigator.clipboard.writeText(shareUrl);
                     setCopiedLink(true);
                     setTimeout(() => setCopiedLink(false), 2500);

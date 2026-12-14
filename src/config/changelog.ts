@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   changes: string[];
 }
 
-export const APP_VERSION = '1.2';
+export const APP_VERSION = '1.3';
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.3',
+    date: '2026-12-14',
+    title: 'Sincronización de ediciones en enlaces compartidos',
+    changes: [
+      'Los enlaces compartidos para clientes ahora muestran siempre la última versión editada y guardada del documento (contenido, ítems y fotografías), sin quedar congelados en una emisión previa.',
+      'El editor guarda automáticamente los cambios pendientes al generar o copiar el enlace para cliente.',
+    ],
+  },
   {
     version: '1.2',
     date: '2026-12-14',

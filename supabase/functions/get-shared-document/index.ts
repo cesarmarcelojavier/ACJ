@@ -1,6 +1,6 @@
 // Supabase Edge Function: get-shared-document
-// Devuelve los datos de solo lectura de un documento compartido junto con URLs firmadas
-// temporales (1 hora) para sus fotografías e identidad visual, sin hacer público Storage.
+// Devuelve los datos vigentes de solo lectura de un documento compartido junto con URLs
+// firmadas temporales (1 hora) para sus fotografías e identidad visual.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 
@@ -20,21 +20,6 @@ interface SharedPhoto {
   sort_order: number;
   created_at: string;
   signed_url?: string | null;
-}
-
-interface SharedDocumentPayload {
-  document: {
-    id: string;
-    doc_date?: string;
-    [key: string]: unknown;
-  };
-  photos?: SharedPhoto[];
-  appearance?: {
-    logo_storage_path?: string | null;
-    logo_signed_url?: string | null;
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
 }
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
@@ -70,38 +55,64 @@ Deno.serve(async (req) => {
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
-    const { data: sharedData, error: rpcError } = await adminClient.rpc('get_shared_document', {
-      p_share_slug: shareSlug,
-    });
+    const { data: docRow, error: docError } = await adminClient
+      .from('documents')
+      .select(
+        'id, doc_number, doc_type, title, client_id, project_id, doc_date, status, valid_until, discount_type, discount_value, subtotal, total, currency, conditions, observations, payload, current_version, share_slug'
+      )
+      .eq('share_slug', shareSlug)
+      .eq('is_shared', true)
+      .maybeSingle();
 
-    if (rpcError) {
-      return jsonResponse({ error: rpcError.message }, 500);
+    if (docError) {
+      return jsonResponse({ error: docError.message }, 500);
     }
 
-    if (!sharedData) {
+    if (!docRow) {
       return jsonResponse({ data: null }, 200);
     }
 
-    const payload = sharedData as SharedDocumentPayload;
-    const docId = payload.document?.id;
+    const [clientRes, projectRes, itemsRes, photosRes, settingsRes, versionRes] =
+      await Promise.all([
+        docRow.client_id
+          ? adminClient
+              .from('clients')
+              .select('business_name, address, city, province')
+              .eq('id', docRow.client_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        docRow.project_id
+          ? adminClient
+              .from('projects')
+              .select('name')
+              .eq('id', docRow.project_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        adminClient
+          .from('document_items')
+          .select('*')
+          .eq('document_id', docRow.id)
+          .order('sort_order', { ascending: true }),
+        adminClient
+          .from('document_photos')
+          .select('id, document_id, storage_path, file_name, caption, sort_order, created_at')
+          .eq('document_id', docRow.id)
+          .order('sort_order', { ascending: true }),
+        adminClient.from('company_settings').select('*').limit(1).maybeSingle(),
+        docRow.status !== 'draft'
+          ? adminClient
+              .from('document_versions')
+              .select('appearance_snapshot, company_snapshot')
+              .eq('document_id', docRow.id)
+              .order('version_number', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
 
-    // Tomar siempre las fotos vigentes registradas en document_photos para incluir imágenes
-    // agregadas al generar o editar el documento (incluso luego de emitir una versión).
-    let effectivePhotos: SharedPhoto[] = Array.isArray(payload.photos) ? payload.photos : [];
-    if (docId) {
-      const { data: livePhotos, error: photosErr } = await adminClient
-        .from('document_photos')
-        .select('id, document_id, storage_path, file_name, caption, sort_order, created_at')
-        .eq('document_id', docId)
-        .order('sort_order', { ascending: true });
-
-      if (!photosErr && Array.isArray(livePhotos)) {
-        effectivePhotos = livePhotos as SharedPhoto[];
-      }
-    }
-
+    const livePhotos = (photosRes.data ?? []) as SharedPhoto[];
     const signedPhotos = await Promise.all(
-      effectivePhotos.map(async (photo) => {
+      livePhotos.map(async (photo) => {
         if (!photo.storage_path) return { ...photo, signed_url: null };
         const { data: signed } = await adminClient.storage
           .from('document-files')
@@ -113,8 +124,29 @@ Deno.serve(async (req) => {
       })
     );
 
+    const settings = (settingsRes.data ?? {}) as Record<string, unknown>;
+    const version = versionRes.data as {
+      appearance_snapshot?: Record<string, unknown> | null;
+      company_snapshot?: Record<string, unknown> | null;
+    } | null;
+
+    const appearanceBase = version?.appearance_snapshot
+      ? { ...version.appearance_snapshot }
+      : {
+          primary_color: settings.primary_color ?? '#294E79',
+          secondary_color: settings.secondary_color ?? '#657B72',
+          accent_color: settings.accent_color ?? '#D5A66D',
+          font_family: settings.font_family ?? 'Inter',
+          pdf_header_text: settings.pdf_header_text ?? null,
+          pdf_footer_text: settings.pdf_footer_text ?? null,
+          logo_storage_path: settings.logo_storage_path ?? null,
+        };
+
     let logoSignedUrl: string | null = null;
-    const logoPath = payload.appearance?.logo_storage_path;
+    const logoPath =
+      typeof appearanceBase.logo_storage_path === 'string'
+        ? appearanceBase.logo_storage_path
+        : null;
     if (logoPath) {
       const { data: signedLogo } = await adminClient.storage
         .from('company-assets')
@@ -122,18 +154,53 @@ Deno.serve(async (req) => {
       logoSignedUrl = signedLogo?.signedUrl ?? null;
     }
 
-    const enriched: SharedDocumentPayload = {
-      ...payload,
-      photos: signedPhotos,
-      appearance: payload.appearance
-        ? {
-            ...payload.appearance,
-            logo_signed_url: logoSignedUrl,
-          }
-        : undefined,
+    const company = version?.company_snapshot ?? {
+      company_name: settings.company_name ?? 'ACJ',
+      legal_name: settings.legal_name ?? null,
+      cuit: settings.cuit ?? null,
+      email: settings.email ?? null,
+      phone: settings.phone ?? null,
+      address: settings.address ?? null,
+      city: settings.city ?? null,
+      province: settings.province ?? null,
+      website: settings.website ?? null,
     };
 
-    return jsonResponse({ data: enriched }, 200);
+    return jsonResponse(
+      {
+        data: {
+          document: {
+            id: docRow.id,
+            doc_number: docRow.doc_number,
+            doc_type: docRow.doc_type,
+            title: docRow.title,
+            doc_date: docRow.doc_date,
+            status: docRow.status,
+            valid_until: docRow.valid_until,
+            discount_type: docRow.discount_type,
+            discount_value: docRow.discount_value,
+            subtotal: docRow.subtotal,
+            total: docRow.total,
+            currency: docRow.currency,
+            conditions: docRow.conditions,
+            observations: docRow.observations,
+            payload: docRow.payload,
+            current_version: docRow.current_version,
+            share_slug: docRow.share_slug,
+          },
+          client: clientRes.data ?? null,
+          project: projectRes.data ?? null,
+          items: itemsRes.data ?? [],
+          photos: signedPhotos,
+          appearance: {
+            ...appearanceBase,
+            logo_signed_url: logoSignedUrl,
+          },
+          company,
+        },
+      },
+      200
+    );
   } catch (err) {
     return jsonResponse({ error: (err as Error).message }, 500);
   }
