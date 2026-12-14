@@ -158,9 +158,10 @@ export const SharedDocumentPage: React.FC = () => {
       await exportDocumentToPdf({
         document: docForPdf,
         items: data.items,
-        photos: [],
+        photos: data.photos,
         companySettings,
         snapshotVersion: null,
+        logoSignedUrl: data.appearance.logo_signed_url ?? null,
       });
     } finally {
       setExporting(false);
@@ -232,8 +233,9 @@ export const SharedDocumentPage: React.FC = () => {
           observations={data.document.observations}
           payload={(data.document.payload ?? {}) as Record<string, unknown>}
           items={data.items}
-          photos={[]}
+          photos={data.photos}
           companySettings={companySettings}
+          logoUrl={data.appearance.logo_signed_url ?? undefined}
           versionNumber={data.document.current_version}
         />
       </div>

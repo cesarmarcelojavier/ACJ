@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   changes: string[];
 }
 
-export const APP_VERSION = '1.1';
+export const APP_VERSION = '1.2';
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.2',
+    date: '2026-12-14',
+    title: 'Imágenes en enlaces compartidos de documentos para clientes',
+    changes: [
+      'Corrección en vista compartida y descarga PDF para incluir siempre las fotografías adjuntas en Trabajos Propuestos y demás documentos.',
+      'Nueva Edge Function get-shared-document que genera URLs firmadas temporales para mostrar imágenes en enlaces de solo lectura sin exponer Storage públicamente.',
+    ],
+  },
   {
     version: '1.1',
     date: '2026-12-13',

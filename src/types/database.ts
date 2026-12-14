@@ -295,6 +295,7 @@ export interface DocumentPhoto {
   caption: string | null;
   sort_order: number;
   created_at: string;
+  signed_url?: string | null;
 }
 
 export interface DocumentFile {

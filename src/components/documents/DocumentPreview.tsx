@@ -397,17 +397,30 @@ export const DocumentPreview: React.FC<PreviewProps> = ({
               {photos.map((ph) => (
                 <div key={ph.id} className={styles.photoCard}>
                   <div className={styles.photoStage}>
-                    <SignedImage
-                      bucket="document-files"
-                      storagePath={ph.storage_path}
-                      alt={ph.caption || ph.file_name}
-                      style={{
-                        maxWidth: '100%',
-                        maxHeight: '100%',
-                        objectFit: 'contain',
-                        display: 'block',
-                      }}
-                    />
+                    {ph.signed_url ? (
+                      <img
+                        src={ph.signed_url}
+                        alt={ph.caption || ph.file_name}
+                        style={{
+                          maxWidth: '100%',
+                          maxHeight: '100%',
+                          objectFit: 'contain',
+                          display: 'block',
+                        }}
+                      />
+                    ) : (
+                      <SignedImage
+                        bucket="document-files"
+                        storagePath={ph.storage_path}
+                        alt={ph.caption || ph.file_name}
+                        style={{
+                          maxWidth: '100%',
+                          maxHeight: '100%',
+                          objectFit: 'contain',
+                          display: 'block',
+                        }}
+                      />
+                    )}
                   </div>
                   {ph.caption && <div className={styles.photoCaption}>{ph.caption}</div>}
                 </div>

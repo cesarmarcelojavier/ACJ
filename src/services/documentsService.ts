@@ -589,6 +589,7 @@ export interface SharedDocumentPublicData {
     pdf_header_text: string | null;
     pdf_footer_text: string | null;
     logo_storage_path: string | null;
+    logo_signed_url?: string | null;
   };
   company: {
     company_name: string;
@@ -606,10 +607,31 @@ export interface SharedDocumentPublicData {
 export async function fetchSharedDocumentBySlug(
   shareSlug: string
 ): Promise<SharedDocumentPublicData | null> {
+  const { data: fnData, error: fnErr } = await supabase.functions.invoke('get-shared-document', {
+    body: { shareSlug },
+  });
+
+  if (!fnErr && fnData && typeof fnData === 'object' && 'data' in fnData) {
+    return (fnData as { data: SharedDocumentPublicData | null }).data;
+  }
+
+  // Fallback si la Edge Function aún no fue desplegada
   const { data, error } = await supabase.rpc('get_shared_document', {
     p_share_slug: shareSlug,
   });
   if (error) throw new Error(error.message);
   if (!data) return null;
-  return data as SharedDocumentPublicData;
+
+  const parsed = data as SharedDocumentPublicData;
+  if (parsed.document?.id) {
+    const { data: livePhotos } = await supabase
+      .from('document_photos')
+      .select('*')
+      .eq('document_id', parsed.document.id)
+      .order('sort_order', { ascending: true });
+    if (Array.isArray(livePhotos)) {
+      parsed.photos = livePhotos as DocumentPhoto[];
+    }
+  }
+  return parsed;
 }

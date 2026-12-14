@@ -13,7 +13,7 @@ import type {
 import { DOCUMENT_STATUS_LABELS, DOCUMENT_TYPE_LABELS } from '@/config/constants';
 import { formatCurrencyARS, formatDateAR, formatDateTimeAR } from '@/utils/date';
 import { computeQuoteTotals } from './documentsService';
-import { fetchStorageImageAsDataUrl } from './storageService';
+import { fetchStorageImageAsDataUrl, fetchUrlAsDataUrl } from './storageService';
 import {
   PdfDocumentBuilder,
   type LoadedImageAsset,
@@ -44,6 +44,7 @@ export interface PdfExportOptions {
   photos: DocumentPhoto[];
   companySettings: CompanySettings;
   snapshotVersion?: DocumentVersion | null;
+  logoSignedUrl?: string | null;
 }
 
 export async function generateDocumentPdfBlob(
@@ -87,9 +88,11 @@ export async function generateDocumentPdfBlob(
   const builder = new PdfDocumentBuilder(palette, pdfFont);
 
   // Cargar logotipo personalizado o predeterminado ACJ
-  const storageLogo = appearance.logo_storage_path
-    ? await fetchStorageImageAsDataUrl('company-assets', appearance.logo_storage_path)
-    : null;
+  const storageLogo = options.logoSignedUrl
+    ? await fetchUrlAsDataUrl(options.logoSignedUrl)
+    : appearance.logo_storage_path
+      ? await fetchStorageImageAsDataUrl('company-assets', appearance.logo_storage_path)
+      : null;
   const logoImage = storageLogo ?? (await fetchPublicLogoAsDataUrl());
 
   // Título editorial
@@ -280,7 +283,9 @@ export async function generateDocumentPdfBlob(
   if (effectivePhotos.length > 0) {
     const loadedPhotos: Array<{ photo: DocumentPhoto; asset: LoadedImageAsset }> = [];
     for (const photo of effectivePhotos) {
-      const asset = await fetchStorageImageAsDataUrl('document-files', photo.storage_path);
+      const asset = photo.signed_url
+        ? await fetchUrlAsDataUrl(photo.signed_url)
+        : await fetchStorageImageAsDataUrl('document-files', photo.storage_path);
       if (asset) {
         loadedPhotos.push({ photo, asset });
       }

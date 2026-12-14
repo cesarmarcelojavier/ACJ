@@ -22,3 +22,6 @@ verify_jwt = false
 
 [functions.notify-agenda-update]
 verify_jwt = false
+
+[functions.get-shared-document]
+verify_jwt = false

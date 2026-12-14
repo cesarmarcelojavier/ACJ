@@ -70,6 +70,13 @@ supabase functions deploy notify-agenda-update
 > Cuando incorpores una segunda casilla destinataria y tengas un dominio verificado en Resend, actualizá `AGENDA_NOTIFY_EMAILS` separando las direcciones por coma (por ejemplo `"ml.safelink@gmail.com,otra@tudominio.com"`) y `RESEND_FROM_EMAIL` con un remitente de tu dominio verificado.
 > Supabase inyecta automáticamente `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` en el entorno de Edge Functions. Nunca copies `service_role` ni `RESEND_API_KEY` al `.env` del frontend.
 
+### 4.3 `get-shared-document` (Imágenes en enlaces compartidos de clientes)
+Para que los clientes externos (sin iniciar sesión) visualicen las fotografías adjuntas y puedan descargarlas en el PDF dentro de los enlaces de solo lectura (`/compartir/...`) sin hacer público el bucket privado `document-files`, desplegar la Edge Function `supabase/functions/get-shared-document/index.ts`:
+
+```bash
+npx supabase functions deploy get-shared-document --project-ref avulrrrpvmvtimbemklw --no-verify-jwt
+```
+
 ---
 
 ## 5. Verificación de Storage Privado
